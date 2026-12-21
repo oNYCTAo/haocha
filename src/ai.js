@@ -175,6 +175,8 @@ export async function ask(env, user, body, opts = {}) {
 
   await countUse(env, user);
   const usage = [];
+  const timing = {};
+  let t0 = Date.now();
   let plan = { on_topic: true, pages: [], keywords: [] };
   try {
     const r = await runModel(env, [
@@ -183,6 +185,7 @@ export async function ask(env, user, body, opts = {}) {
       { role: 'user', content: q },
     ], 200);
     usage.push(r.usage);
+    timing.keywords = Date.now() - t0; t0 = Date.now();
     const p = parseJsonLoose(r.text);
     if (p) plan = { on_topic: p.on_topic !== false, pages: arr(p.pages), keywords: arr(p.keywords) };
   } catch (e) {
@@ -200,6 +203,7 @@ export async function ask(env, user, body, opts = {}) {
 
   const pages = uniq([...glossary, ...plan.pages]);
   const chunks = await searchKb(env, game, { pages, keywords: plan.keywords });
+  timing.search = Date.now() - t0; t0 = Date.now();
   if (!chunks.length) return { ...fallbackAnswer(game, [], ''), mode: 'ai' };
 
   let total = 0;
@@ -221,6 +225,7 @@ export async function ask(env, user, body, opts = {}) {
       { role: 'user', content: `<資料>\n${data}\n</資料>\n${hints ? `\n中文譯名（請照這個翻）：${hints}\n` : ''}\n問題：${q}` },
     ], 700, opts.answerModel);
     usage.push(r.usage);
+    timing.answer = Date.now() - t0;
     model = r.model;
     out = parseJsonLoose(r.text);
     if (!out) out = { found: true, summary: cleanText(r.text).slice(0, 800), steps: [], sources: [], version_note: '' };
@@ -238,7 +243,7 @@ export async function ask(env, user, body, opts = {}) {
     steps: arr(out.steps).map((s) => String(s).slice(0, 400)).slice(0, 8),
     version_note: String(out.version_note || '').slice(0, 400),
     sources: found ? dedupeSources(nums.length ? all.filter((s) => nums.includes(s.n)) : all.slice(0, 2)) : [],
-    meta: { model, usage },
+    meta: { model, usage, timing, plan: { pages, keywords: plan.keywords } },
   };
 }
 
