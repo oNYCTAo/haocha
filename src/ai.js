@@ -1,14 +1,20 @@
-// AI 問答：先找出要查的 wiki 頁面，再只根據找到的段落回答。
+// AI 問答：先找出要查的 wiki 頁面（有截圖就先看圖），再只根據找到的段落回答。
+// 回答會一個字一個字串流回去（Server-Sent Events）。
 import { GAMES, HttpError, today } from './util.js';
 import { glossaryHits, searchKb } from './kb.js';
 import { GLOSSARY } from './glossary.js';
+import { STAGES } from './routes.js';
 
 const MAX_SOURCE_CHARS = 1400;
 const MAX_TOTAL_CHARS = 5000;
+const MAX_IMAGE_CHARS = 1_600_000; // data URL 長度上限（約 1.2 MB 圖片）
+const TIMEOUT_MS = 20000;
 
 function models(env) {
-  return String(env.AI_MODELS || '@cf/meta/llama-4-scout-17b-16e-instruct').split(',').map((s) => s.trim()).filter(Boolean);
+  return String(env.AI_MODELS || '@cf/openai/gpt-oss-20b').split(',').map((s) => s.trim()).filter(Boolean);
 }
+const visionModel = (env) => env.VISION_MODEL || '@cf/meta/llama-4-scout-17b-16e-instruct';
+const isReasoning = (m) => /gemma-4|glm|gpt-oss|qwen3/.test(m);
 
 function textOf(res) {
   if (res == null) return '';
@@ -32,39 +38,17 @@ export function parseJsonLoose(s) {
   return null;
 }
 
-// 管理員用：逐一測試模型能不能用、回傳長什麼樣子
-export async function aiCheck(env) {
-  const extra = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.1-8b-instruct-fp8', '@cf/openai/gpt-oss-20b', '@cf/qwen/qwen3-30b-a3b-fp8', '@cf/zai-org/glm-4.7-flash', '@cf/google/gemma-4-26b-a4b-it'];
-  const list = [...new Set([...models(env), ...extra])];
-  const out = [];
-  for (const m of list) {
-    const t = Date.now();
-    try {
-      const res = await env.AI.run(m, { messages: [
-        { role: 'system', content: 'Reply with JSON only.' },
-        { role: 'user', content: '把「烹飪鍋」翻成英文，回覆 {"en": "..."}' },
-      ], max_tokens: 300, temperature: 0.2 });
-      out.push({ model: m, ms: Date.now() - t, type: typeof res, keys: res && typeof res === 'object' ? Object.keys(res) : [], text: textOf(res).slice(0, 200), raw: JSON.stringify(res).slice(0, 400) });
-    } catch (e) {
-      out.push({ model: m, ms: Date.now() - t, error: String(e && e.message || e).slice(0, 300) });
-    }
-  }
-  return { models: out };
-}
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
 
-// 依序試每個模型，某個不能用就換下一個
+// 依序試每個模型，某個不能用或太慢就換下一個
 async function runModel(env, messages, maxTokens, only) {
   if (env.MOCK_AI === '1') return mockAi(messages);
   let lastErr = null;
   for (const m of only ? [only] : models(env)) {
     try {
-      // 會先「思考」的模型需要更多字數額度，不然還沒回答就被截斷
-      const reasoning = /gemma-4|glm|gpt-oss|qwen3/.test(m);
-      // 某個模型太慢（超過 20 秒）就換下一個
-      const res = await Promise.race([
-        env.AI.run(m, { messages, max_tokens: reasoning ? maxTokens * 3 : maxTokens, temperature: 0.2 }),
-        new Promise((_, rej) => setTimeout(() => rej(new Error(`${m} 超過 20 秒沒回應`)), 20000)),
-      ]);
+      const res = await withTimeout(
+        env.AI.run(m, { messages, max_tokens: isReasoning(m) ? maxTokens * 3 : maxTokens, temperature: 0.2 }),
+        TIMEOUT_MS, `${m} 超過 20 秒沒回應`);
       const t = textOf(res);
       if (t) return { text: t, model: m, usage: res && res.usage };
       lastErr = new Error(`${m} 沒有回答內容`);
@@ -76,22 +60,34 @@ async function runModel(env, messages, maxTokens, only) {
   throw lastErr || new Error('AI 沒有回應');
 }
 
+// ---------- 提示詞 ----------
+
 const KEYWORD_PROMPT = (game) => `You help search the English ${game === 'mc' ? 'Minecraft Wiki (minecraft.wiki)' : "Don't Starve Wiki (dontstarve.wiki.gg), which covers Don't Starve Together"}.
 The user writes in Chinese. Work out what they are asking about and reply with JSON only:
 {"on_topic": true|false, "pages": ["exact English wiki page titles, most relevant first, max 3"], "keywords": ["English search words, max 5"]}
 on_topic is false only if the question has nothing to do with this game.
 Use official English names (e.g. 烹飪鍋 -> "Crock Pot", 工作台 -> "Crafting Table", 鹿角怪 -> "Deerclops", 地獄 -> "The Nether").`;
 
+const VISION_PROMPT = (game) => `This is a screenshot from ${game === 'mc' ? 'Minecraft' : "Don't Starve Together"}.
+Identify the main item, block, mob, character or structure the player is asking about.
+Reply with JSON only:
+{"on_topic": true|false, "seen": "用繁體中文一句話描述畫面裡的重點東西", "pages": ["exact English wiki page titles, max 3"], "keywords": ["English search words, max 5"]}
+on_topic is false if the image is not from this game.`;
+
 const ANSWER_PROMPT = (game) => `你是「好查攻略」App 的 ${GAMES[game]} 攻略助理。
 規則：
-1. 只能根據下面 <資料> 裡的 wiki 內容回答，不可以用自己的記憶補充或猜測。
+1. 只能根據 <資料> 裡的 wiki 內容回答，不可以用自己的記憶補充或猜測。
 2. 只回答使用者問的那件事，不要額外介紹其他不相關的東西。
 3. 用繁體中文（台灣用語）。物品、生物名稱第一次出現時，在中文後面用括號附上英文原名。有提供中文譯名時一定要照著用。
 4. 材料要寫出數量；合成表（Recipe grid）要說明怎麼擺。
-5. 資料不夠回答時，found 設為 false，summary 寫「平台資料裡沒有找到這個問題的答案」。
-6. 如果資料提到這個內容在不同版本有差異（例如舊版本做法、改版前後），寫在 version_note；沒有就留空字串。
-只輸出 JSON，不要有其他文字：
-{"found": true|false, "summary": "一句話直接回答", "steps": ["步驟或重點，最多 6 點"], "sources": [用到的資料編號], "version_note": ""}`;
+5. 資料不夠回答這個問題時，整個回答只輸出三個字：找不到
+回答格式（每個欄位一行，不要用 JSON，不要用 Markdown 粗體或標題）：
+摘要：一句話直接回答
+- 步驟或重點，每點一行，用「- 」開頭，最多 6 點
+時間：估計玩家在遊戲裡做到這件事大約要花多少時間，例如「約 10–20 分鐘」；不適用就寫「無」
+版本：資料提到的版本差異或舊版做法；沒有就寫「無」
+進度：只有在有提供玩家進度、而且跟這個問題有關時，寫一句提醒；否則寫「無」
+出處：用到的資料編號，例如 1,3`;
 
 // 資料裡出現的英文名稱，附上常用中文譯名，讓 AI 翻譯一致
 function nameHints(game, text) {
@@ -116,6 +112,36 @@ function historyMessages(history) {
   return out;
 }
 
+// ---------- 解析回答 ----------
+
+const NONE = /^(無|没有|沒有|none|n\/a|-|—)?[。.]?$/i;
+
+export function parseAnswerText(text) {
+  const t = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*/g, '').trim();
+  if (!t || /^找不到[。.]?$/.test(t)) return { found: false, summary: '', steps: [], time: '', version_note: '', progress_note: '', nums: [] };
+  const out = { found: true, summary: '', steps: [], time: '', version_note: '', progress_note: '', nums: [] };
+  const extra = [];
+  for (let line of t.split('\n')) {
+    line = line.trim();
+    if (!line) continue;
+    let m;
+    if ((m = line.match(/^摘要[:：]\s*(.*)$/))) out.summary = m[1];
+    else if ((m = line.match(/^時間[:：]\s*(.*)$/))) out.time = NONE.test(m[1].trim()) ? '' : m[1];
+    else if ((m = line.match(/^版本[:：]\s*(.*)$/))) out.version_note = NONE.test(m[1].trim()) ? '' : m[1];
+    else if ((m = line.match(/^進度[:：]\s*(.*)$/))) out.progress_note = NONE.test(m[1].trim()) ? '' : m[1];
+    else if ((m = line.match(/^出處[:：]\s*(.*)$/))) out.nums = (m[1].match(/\d+/g) || []).map(Number);
+    else if ((m = line.match(/^(?:[-•*]|\d+[.、)])\s*(.+)$/))) out.steps.push(m[1]);
+    else extra.push(line);
+  }
+  if (!out.summary) out.summary = extra.shift() || out.steps.shift() || '';
+  if (/^找不到/.test(out.summary) && !out.steps.length) out.found = false;
+  out.steps = out.steps.slice(0, 8).map((s) => s.slice(0, 400));
+  out.summary = out.summary.slice(0, 600);
+  return out;
+}
+
+// ---------- 用量 ----------
+
 async function checkQuota(env, user) {
   const day = today();
   const perUser = Number(env.DAILY_AI_LIMIT_PER_USER || 40);
@@ -136,6 +162,7 @@ async function countUse(env, user) {
 function sourceList(chunks) {
   return chunks.map((c, i) => ({
     n: i + 1, page: c.page, heading: c.heading, url: c.url, revid: c.revid, fetched: c.fetched,
+    community: c.revid === 'community',
   }));
 }
 
@@ -144,130 +171,288 @@ function dedupeSources(list) {
   return list.filter((s) => { const k = s.page + '|' + s.heading; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-function fallbackAnswer(game, chunks, reason) {
+function fallbackAnswer(chunks, reason, plan) {
   if (!chunks.length) {
-    return {
-      mode: 'search', found: false,
-      summary: '平台資料裡沒有找到這個問題的答案。',
-      steps: [], version_note: '', notice: reason, sources: [],
-    };
+    return { mode: 'search', found: false, summary: '平台資料裡沒有找到這個問題的答案。', steps: [], notice: reason, sources: [], plan };
   }
   return {
     mode: 'search', found: true,
-    summary: '以下是 wiki 裡最相關的段落（英文原文）。',
-    steps: [], version_note: '', notice: reason,
+    summary: '以下是資料庫裡最相關的段落。',
+    steps: [], notice: reason, plan,
     excerpts: chunks.slice(0, 3).map((c, i) => ({ n: i + 1, page: c.page, heading: c.heading, text: c.body.slice(0, 500) })),
-    sources: sourceList(chunks.slice(0, 3)),
+    sources: dedupeSources(sourceList(chunks.slice(0, 3))),
   };
 }
 
-export async function ask(env, user, body, opts = {}) {
+async function progressText(env, user, game) {
+  const r = await env.DB.prepare(`SELECT stage FROM progress WHERE user_id=? AND game=?`).bind(user.id, game).all();
+  const done = new Set(r.results.map((x) => x.stage));
+  if (!done.size) return '';
+  const st = STAGES[game];
+  const doneNames = st.filter((s) => done.has(s.id)).map((s) => s.t);
+  const next = st.find((s) => !done.has(s.id));
+  return `已完成：${doneNames.join('、')}；${next ? `下一階段：${next.t}（${next.g}，需要 ${next.need.join('、')}）` : '已經全部完成'}`;
+}
+
+function checkImage(img) {
+  if (img == null || img === '') return null;
+  if (typeof img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img)) throw new HttpError(400, '圖片格式不正確，請用 JPG 或 PNG');
+  if (img.length > MAX_IMAGE_CHARS) throw new HttpError(400, '圖片太大了，請換一張小一點的');
+  return img;
+}
+
+// 問答前半段：檢查、找頁面、搜尋。回傳 { done: 結果 } 或 { messages, sources, ... }
+async function prepare(env, user, body) {
   const game = body.game;
   if (!GAMES[game]) throw new HttpError(400, '遊戲不正確');
-  const q = typeof body.question === 'string' ? body.question.trim() : '';
+  const image = checkImage(body.image);
+  let q = typeof body.question === 'string' ? body.question.trim() : '';
+  if (!q && image) q = '這是什麼？要怎麼取得或使用？';
   if (!q) throw new HttpError(400, '請輸入問題');
   if (q.length > 300) throw new HttpError(400, '問題最多 300 個字');
   const hist = historyMessages(body.history);
-
   const glossary = glossaryHits(game, q);
-  const quota = await checkQuota(env, user);
-
-  if (!quota.ok) {
-    const chunks = await searchKb(env, game, { pages: glossary, keywords: [] });
-    return fallbackAnswer(game, chunks, quota.reason);
-  }
-
-  await countUse(env, user);
   const usage = [];
   const timing = {};
   let t0 = Date.now();
-  let plan = { on_topic: true, pages: [], keywords: [] };
-  try {
-    const r = await runModel(env, [
-      { role: 'system', content: KEYWORD_PROMPT(game) },
-      ...hist.map((m) => ({ role: m.role, content: m.content })),
-      { role: 'user', content: q },
-    ], 200);
-    usage.push(r.usage);
-    timing.keywords = Date.now() - t0; t0 = Date.now();
-    const p = parseJsonLoose(r.text);
-    if (p) plan = { on_topic: p.on_topic !== false, pages: arr(p.pages), keywords: arr(p.keywords) };
-  } catch (e) {
+
+  const quota = await checkQuota(env, user);
+  if (!quota.ok) {
+    if (image) return { done: { mode: 'search', found: false, summary: quota.reason, steps: [], sources: [] } };
     const chunks = await searchKb(env, game, { pages: glossary, keywords: [] });
-    return fallbackAnswer(game, chunks, 'AI 暫時沒有回應，先用一般搜尋幫你找。');
+    return { done: fallbackAnswer(chunks, quota.reason, { pages: glossary, keywords: [] }) };
   }
+  await countUse(env, user);
+
+  let plan = { on_topic: true, pages: [], keywords: [], seen: '' };
+  try {
+    let r;
+    if (image) {
+      r = await runModel(env, [
+        { role: 'system', content: VISION_PROMPT(game) },
+        { role: 'user', content: [{ type: 'text', text: q }, { type: 'image_url', image_url: { url: image } }] },
+      ], 250, env.MOCK_AI === '1' ? undefined : visionModel(env));
+    } else {
+      r = await runModel(env, [
+        { role: 'system', content: KEYWORD_PROMPT(game) },
+        ...hist,
+        { role: 'user', content: q },
+      ], 200);
+    }
+    usage.push(r.usage);
+    const p = parseJsonLoose(r.text);
+    if (p) plan = { on_topic: p.on_topic !== false, pages: arr(p.pages).map(String), keywords: arr(p.keywords).map(String), seen: typeof p.seen === 'string' ? p.seen.slice(0, 200) : '' };
+  } catch (e) {
+    if (image) return { done: { mode: 'ai', found: false, summary: 'AI 暫時看不了圖片，請改用文字描述問問看。', steps: [], sources: [] } };
+    const chunks = await searchKb(env, game, { pages: glossary, keywords: [] });
+    return { done: fallbackAnswer(chunks, 'AI 暫時沒有回應，先用一般搜尋幫你找。', { pages: glossary, keywords: [] }) };
+  }
+  timing.keywords = Date.now() - t0; t0 = Date.now();
 
   if (!plan.on_topic && !glossary.length) {
-    return {
+    return { done: {
       mode: 'ai', found: false, off_topic: true,
-      summary: `這個問題好像跟${GAMES[game]}無關，我只能回答遊戲攻略喔。`,
-      steps: [], version_note: '', sources: [],
-    };
+      summary: image ? `這張圖看起來不是${GAMES[game]}的畫面，可以換一張試試。` : `這個問題好像跟${GAMES[game]}無關，我只能回答遊戲攻略喔。`,
+      steps: [], sources: [], seen: plan.seen,
+    } };
   }
 
-  const pages = uniq([...glossary, ...plan.pages]);
-  const chunks = await searchKb(env, game, { pages, keywords: plan.keywords });
-  timing.search = Date.now() - t0; t0 = Date.now();
-  if (!chunks.length) return { ...fallbackAnswer(game, [], ''), mode: 'ai' };
+  const pages = uniq([...glossary, ...plan.pages]).slice(0, 4);
+  const keywords = plan.keywords.slice(0, 5);
+  const chunks = await searchKb(env, game, { pages, keywords });
+  timing.search = Date.now() - t0;
+  if (!chunks.length) return { done: { ...fallbackAnswer([], '', { pages, keywords }), mode: 'ai', seen: plan.seen } };
 
   let total = 0;
   const used = [];
   for (const c of chunks) {
-    const body = c.body.slice(0, MAX_SOURCE_CHARS);
-    if (total + body.length > MAX_TOTAL_CHARS && used.length) break;
-    used.push({ ...c, body });
-    total += body.length;
+    const b = c.body.slice(0, MAX_SOURCE_CHARS);
+    if (total + b.length > MAX_TOTAL_CHARS && used.length) break;
+    used.push({ ...c, body: b });
+    total += b.length;
   }
   const data = used.map((c, i) => `[${i + 1}] ${c.page}${c.heading ? ' > ' + c.heading : ''}\n${c.body}`).join('\n\n');
   const hints = nameHints(game, data);
+  const prog = await progressText(env, user, game);
+  const userMsg = `<資料>\n${data}\n</資料>\n` +
+    (hints ? `\n中文譯名（請照這個翻）：${hints}\n` : '') +
+    (prog ? `\n玩家目前的通關進度：${prog}\n` : '') +
+    (plan.seen ? `\n玩家上傳的截圖內容：${plan.seen}\n` : '') +
+    `\n問題：${q}`;
+  return {
+    game, q, usage, timing, seen: plan.seen,
+    plan: { pages, keywords },
+    sources: sourceList(used),
+    messages: [{ role: 'system', content: ANSWER_PROMPT(game) }, ...hist, { role: 'user', content: userMsg }],
+  };
+}
 
-  let out, model = '';
-  try {
-    const r = await runModel(env, [
-      { role: 'system', content: ANSWER_PROMPT(game) },
-      ...hist,
-      { role: 'user', content: `<資料>\n${data}\n</資料>\n${hints ? `\n中文譯名（請照這個翻）：${hints}\n` : ''}\n問題：${q}` },
-    ], 700, opts.answerModel);
-    usage.push(r.usage);
-    timing.answer = Date.now() - t0;
-    model = r.model;
-    out = parseJsonLoose(r.text);
-    if (!out) out = { found: true, summary: cleanText(r.text).slice(0, 800), steps: [], sources: [], version_note: '' };
-  } catch (e) {
-    return fallbackAnswer(game, used, 'AI 暫時沒有回應，先用一般搜尋幫你找。');
-  }
-
-  const all = sourceList(used);
-  const nums = arr(out.sources).map(Number).filter((n) => n >= 1 && n <= all.length);
-  const found = out.found !== false;
+function finish(prep, text, model) {
+  const a = parseAnswerText(text);
+  const all = prep.sources;
+  const nums = a.nums.filter((n) => n >= 1 && n <= all.length);
   return {
     mode: 'ai',
-    found,
-    summary: String(out.summary || '').slice(0, 600),
-    steps: arr(out.steps).map((s) => String(s).replace(/^\s*(\d+|[一二三四五六七八九十]+)\s*[.、．)）]\s*/, '').slice(0, 400)).filter(Boolean).slice(0, 8),
-    version_note: String(out.version_note || '').slice(0, 400),
-    sources: found ? dedupeSources(nums.length ? all.filter((s) => nums.includes(s.n)) : all.slice(0, 2)) : [],
-    meta: { model, usage, timing, plan: { pages, keywords: plan.keywords } },
+    found: a.found,
+    summary: a.found ? a.summary : '平台資料裡沒有找到這個問題的答案。',
+    steps: a.found ? a.steps : [],
+    time: a.found ? a.time : '',
+    version_note: a.found ? a.version_note : '',
+    progress_note: a.found ? a.progress_note : '',
+    seen: prep.seen || '',
+    sources: a.found ? dedupeSources(nums.length ? all.filter((s) => nums.includes(s.n)) : all.slice(0, 2)) : [],
+    plan: prep.plan,
+    meta: { model, usage: prep.usage, timing: prep.timing },
   };
+}
+
+// 一般（不串流）問答，給測試和管理員工具用
+export async function ask(env, user, body, opts = {}) {
+  const prep = await prepare(env, user, body);
+  if (prep.done) return prep.done;
+  try {
+    const t0 = Date.now();
+    const r = await runModel(env, prep.messages, 700, opts.answerModel);
+    prep.usage.push(r.usage);
+    prep.timing.answer = Date.now() - t0;
+    return finish(prep, r.text, r.model);
+  } catch (e) {
+    return { mode: 'ai', found: false, summary: 'AI 暫時沒有回應，請再試一次。', steps: [], sources: [], plan: prep.plan };
+  }
+}
+
+// 串流問答：回傳 text/event-stream
+export function askStream(env, user, body, ctx) {
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter();
+  const enc = new TextEncoder();
+  const send = (event, data) => writer.write(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+
+  const work = (async () => {
+    try {
+      await send('status', { text: body.image ? '正在看你的截圖…' : '正在查 wiki 攻略…' });
+      const prep = await prepare(env, user, body);
+      if (prep.done) { await send('done', prep.done); return; }
+      if (prep.seen) await send('status', { text: `看到了：${prep.seen}` });
+      await send('sources', { sources: prep.sources });
+      let text = '';
+      let model = '';
+      const t0 = Date.now();
+      try {
+        ({ text, model } = await streamModel(env, prep.messages, 700, (delta) => send('delta', { text: delta }),
+          () => send('status', { text: 'AI 正在整理答案…' })));
+      } catch (e) {
+        console.error('stream error', e && e.message);
+        await send('reset', {});
+        const r = await runModel(env, prep.messages, 700).catch(() => null);
+        if (!r) { await send('done', { mode: 'ai', found: false, summary: 'AI 暫時沒有回應，請再試一次。', steps: [], sources: [] }); return; }
+        text = r.text; model = r.model;
+        await send('delta', { text });
+      }
+      prep.timing.answer = Date.now() - t0;
+      await send('done', finish(prep, text, model));
+    } catch (e) {
+      const msg = e instanceof HttpError ? e.message : '伺服器出了點問題，請稍後再試';
+      if (!(e instanceof HttpError)) console.error(e && e.stack || e);
+      await send('error', { error: msg }).catch(() => {});
+    } finally {
+      await writer.close().catch(() => {});
+    }
+  })();
+  if (ctx && ctx.waitUntil) ctx.waitUntil(work);
+  return new Response(readable, {
+    headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' },
+  });
+}
+
+// 呼叫第一個模型並串流；20 秒內沒有開始回答就丟錯，讓外面改用一般呼叫
+async function streamModel(env, messages, maxTokens, onDelta, onThinking) {
+  if (env.MOCK_AI === '1') {
+    const { text } = mockAi(messages);
+    for (let i = 0; i < text.length; i += 6) await onDelta(text.slice(i, i + 6));
+    return { text, model: 'mock' };
+  }
+  const m = models(env)[0];
+  const stream = await withTimeout(
+    env.AI.run(m, { messages, max_tokens: isReasoning(m) ? maxTokens * 3 : maxTokens, temperature: 0.2, stream: true }),
+    TIMEOUT_MS, `${m} 超過 20 秒沒回應`);
+  const reader = stream.getReader();
+  const dec = new TextDecoder();
+  let buf = '', text = '', thinkingSent = false, gotContent = false;
+  const deadline = Date.now() + TIMEOUT_MS;
+  for (;;) {
+    const left = gotContent ? 60000 : Math.max(1000, deadline - Date.now());
+    const { done, value } = await withTimeout(reader.read(), left, `${m} 回答太慢`);
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line.startsWith('data:')) continue;
+      const payload = line.slice(5).trim();
+      if (payload === '[DONE]') continue;
+      let j;
+      try { j = JSON.parse(payload); } catch { continue; }
+      const d = j.choices && j.choices[0] && j.choices[0].delta;
+      const piece = typeof j.response === 'string' ? j.response : (d && typeof d.content === 'string' ? d.content : '');
+      if (piece) { gotContent = true; text += piece; await onDelta(piece); }
+      else if (!thinkingSent && d && (d.reasoning || d.reasoning_content)) { thinkingSent = true; await onThinking(); }
+    }
+  }
+  if (!text) throw new Error(`${m} 沒有回答內容`);
+  return { text, model: m };
+}
+
+// 管理員用：逐一測試模型能不能用（含看圖）
+const TEST_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAZ0lEQVR4Xu3RAQkAIAADQTWI/UMZRkxxCH8JNn6evcfP1s/jnw5oFdAqoFVAq4BWAa0CWgW0CmgV0CqgVUCrgFYBrQJaBbQKaBXQKqBVQKuAVgGtAloFtApoFdAqoFVAq4BWAa0C2gUInQGYWlmBJQAAAABJRU5ErkJggg==';
+export async function aiCheck(env) {
+  const list = [...new Set([...models(env), visionModel(env)])];
+  const out = [];
+  for (const m of list) {
+    const t = Date.now();
+    try {
+      const res = await withTimeout(env.AI.run(m, { messages: [
+        { role: 'system', content: 'Reply with JSON only.' },
+        { role: 'user', content: '把「烹飪鍋」翻成英文，回覆 {"en": "..."}' },
+      ], max_tokens: 300, temperature: 0.2 }), 30000, 'timeout');
+      out.push({ model: m, ms: Date.now() - t, text: textOf(res).slice(0, 200) });
+    } catch (e) {
+      out.push({ model: m, ms: Date.now() - t, error: String(e && e.message || e).slice(0, 300) });
+    }
+  }
+  const t = Date.now();
+  try {
+    const res = await withTimeout(env.AI.run(visionModel(env), { messages: [
+      { role: 'user', content: [{ type: 'text', text: 'What color is this image? One word.' }, { type: 'image_url', image_url: { url: TEST_PNG } }] },
+    ], max_tokens: 50 }), 30000, 'timeout');
+    out.push({ model: visionModel(env) + ' (vision)', ms: Date.now() - t, text: textOf(res).slice(0, 200) });
+  } catch (e) {
+    out.push({ model: visionModel(env) + ' (vision)', ms: Date.now() - t, error: String(e && e.message || e).slice(0, 300) });
+  }
+  return { models: out };
 }
 
 const arr = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' || typeof x === 'number') : []);
 const uniq = (a) => [...new Map(a.map((x) => [String(x).toLowerCase(), x])).values()];
-const cleanText = (s) => String(s).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 
 // 本機測試用的假 AI
 function mockAi(messages) {
   const sys = messages[0].content;
-  const user = messages[messages.length - 1].content;
-  if (sys.startsWith('You help search')) {
+  const last = messages[messages.length - 1].content;
+  const user = typeof last === 'string' ? last : last.map((x) => x.text || '').join(' ');
+  if (sys.startsWith('You help search') || sys.startsWith('This is a screenshot')) {
     if (/天氣|股票|作業/.test(user)) return { text: '{"on_topic": false, "pages": [], "keywords": []}', model: 'mock' };
-    return { text: '{"on_topic": true, "pages": [], "keywords": ["crafting"]}', model: 'mock' };
+    if (/冷門|不存在的東西/.test(user)) return { text: '{"on_topic": true, "pages": ["Nonexistent Thing"], "keywords": ["zzzz"]}', model: 'mock' };
+    const seen = sys.startsWith('This is a screenshot') ? ', "seen": "一個工作台"' : '';
+    return { text: `{"on_topic": true, "pages": [], "keywords": ["crafting"]${seen}}`, model: 'mock' };
   }
   const hasData = /\[1\]/.test(user);
+  const prog = /通關進度/.test(user) ? '進度：你已經完成第一天，可以接著準備食物。' : '進度：無';
   return {
     text: hasData
-      ? '```json\n{"found": true, "summary": "測試回答：用 4 塊木板就能做。", "steps": ["把原木做成木板", "2×2 放滿木板"], "sources": [1], "version_note": ""}\n```'
-      : '{"found": false, "summary": "平台資料裡沒有找到這個問題的答案", "steps": [], "sources": [], "version_note": ""}',
+      ? `摘要：測試回答：用 4 塊木板就能做。\n- 把原木做成木板\n- 2×2 放滿木板\n時間：約 1 分鐘\n版本：無\n${prog}\n出處：1`
+      : '找不到',
     model: 'mock',
   };
 }

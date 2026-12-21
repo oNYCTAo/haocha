@@ -12,9 +12,10 @@ export async function listPosts(env, user, params) {
   if (cat) { oneOf(cat, CATEGORIES, '分類'); where.push('p.category = ?'); args.push(cat); }
   if (before) { where.push('p.id < ?'); args.push(before); }
   if (mine && user) { where.push('p.user_id = ?'); args.push(user.id); }
+  if (params.get('bounty') === '1') where.push('p.bounty = 1');
   const rows = await env.DB.prepare(
     `SELECT p.id, p.game, p.category, p.title, substr(p.body,1,120) AS preview, p.created_at, p.reply_count, p.like_count,
-            p.bug_type, p.bug_status, u.username
+            p.bug_type, p.bug_status, p.bounty, p.best_reply_id, p.kb_status, u.username
      FROM posts p JOIN users u ON u.id = p.user_id
      WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT ${PAGE + 1}`
   ).bind(...args).all();
@@ -66,12 +67,14 @@ export async function addReply(env, user, postId, body) {
   postId = int(postId);
   await rateLimit(env.DB, `reply:${user.id}`, 15, 600000);
   const text = str(body.body, { min: 1, max: 1500, name: '回覆' });
-  const exists = await env.DB.prepare(`SELECT id FROM posts WHERE id=?`).bind(postId).first();
+  const exists = await env.DB.prepare(`SELECT id, user_id, title, bounty FROM posts WHERE id=?`).bind(postId).first();
   if (!exists) throw new HttpError(404, '找不到這篇文章');
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO replies(post_id,user_id,body,created_at) VALUES(?,?,?,?)`).bind(postId, user.id, text, now()),
     env.DB.prepare(`UPDATE posts SET reply_count = reply_count + 1 WHERE id=?`).bind(postId),
   ]);
+  await notify(env.DB, exists.user_id, user.id,
+    `${user.username} ${exists.bounty ? '回答了你的懸賞提問' : '回覆了你的文章'}「${short(exists.title)}」`, `#/post/${postId}`);
   return { ok: true };
 }
 
@@ -101,8 +104,10 @@ export async function deletePost(env, user, postId) {
   if (!p) throw new HttpError(404, '找不到這篇文章');
   if (p.user_id !== user.id && user.role !== 'admin') throw new HttpError(403, '只能刪除自己的文章');
   await env.DB.batch([
+    env.DB.prepare(`DELETE FROM flags WHERE target_type='reply' AND target_id IN (SELECT id FROM replies WHERE post_id=?)`).bind(postId),
     env.DB.prepare(`DELETE FROM replies WHERE post_id=?`).bind(postId),
     env.DB.prepare(`DELETE FROM likes WHERE post_id=?`).bind(postId),
+    env.DB.prepare(`UPDATE flags SET resolved=1 WHERE target_type='post' AND target_id=?`).bind(postId),
     env.DB.prepare(`DELETE FROM posts WHERE id=?`).bind(postId),
   ]);
   return { ok: true };
@@ -115,16 +120,20 @@ export async function deleteReply(env, user, replyId) {
   if (r.user_id !== user.id && user.role !== 'admin') throw new HttpError(403, '只能刪除自己的回覆');
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM replies WHERE id=?`).bind(replyId),
-    env.DB.prepare(`UPDATE posts SET reply_count = MAX(reply_count - 1, 0) WHERE id=?`).bind(r.post_id),
+    env.DB.prepare(`UPDATE posts SET reply_count = MAX(reply_count - 1, 0), best_reply_id = CASE WHEN best_reply_id=? AND kb_status IS NOT 'added' THEN NULL ELSE best_reply_id END,
+                    kb_status = CASE WHEN best_reply_id=? AND kb_status='pending' THEN NULL ELSE kb_status END WHERE id=?`).bind(replyId, replyId, r.post_id),
+    env.DB.prepare(`UPDATE flags SET resolved=1 WHERE target_type='reply' AND target_id=?`).bind(replyId),
   ]);
   return { ok: true };
 }
 
-export async function setBugStatus(env, postId, body) {
+export async function setBugStatus(env, postId, body, user) {
   postId = int(postId);
   const status = oneOf(body.status, BUG_STATUS, '狀態');
   const r = await env.DB.prepare(`UPDATE posts SET bug_status=? WHERE id=? AND category='bug'`).bind(status, postId).run();
   if (!r.meta.changes) throw new HttpError(404, '找不到這筆 Bug 回報');
+  const p = await env.DB.prepare(`SELECT user_id, title FROM posts WHERE id=?`).bind(postId).first();
+  await notify(env.DB, p.user_id, user ? user.id : 0, `你回報的「${short(p.title)}」狀態更新為：${BUG_STATUS[status]}`, `#/post/${postId}`);
   return { ok: true, status };
 }
 
@@ -139,5 +148,144 @@ export async function adminOverview(env) {
                 WHERE p.category='bug' AND p.bug_status IN ('open','doing') ORDER BY p.id DESC LIMIT 50`).all(),
   ]);
   const usage = await db.prepare(`SELECT day, SUM(ai_count) AS n FROM usage GROUP BY day ORDER BY day DESC LIMIT 7`).all();
-  return { users: users.n, posts: posts.n, bugs: bugs.n, openBugs: open.results, aiUsage: usage.results };
+  return { users: users.n, posts: posts.n, bugs: bugs.n, openBugs: open.results, aiUsage: usage.results,
+    flags: await listFlags(env), pendingKb: await pendingKb(env) };
+}
+
+// ---------- 通知 ----------
+
+export async function notify(db, userId, actorId, text, link) {
+  if (!userId || userId === actorId) return;
+  await db.prepare(`INSERT INTO notifications(user_id,text,link,created_at) VALUES(?,?,?,?)`)
+    .bind(userId, text.slice(0, 200), link, now()).run();
+}
+
+export async function listNotifications(env, user) {
+  const r = await env.DB.prepare(`SELECT id, text, link, read, created_at FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 50`).bind(user.id).all();
+  return { items: r.results };
+}
+
+export async function unreadCount(env, user) {
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE user_id=? AND read=0`).bind(user.id).first();
+  return r.n;
+}
+
+export async function markNotificationsRead(env, user) {
+  await env.DB.prepare(`UPDATE notifications SET read=1 WHERE user_id=? AND read=0`).bind(user.id).run();
+  return { ok: true };
+}
+
+const short = (s, n = 20) => (s.length > n ? s.slice(0, n) + '…' : s);
+
+// ---------- 懸賞提問 ----------
+
+export async function createBounty(env, user, body) {
+  await rateLimit(env.DB, `post:${user.id}`, 6, 600000);
+  const game = oneOf(body.game, GAMES, '遊戲');
+  const question = str(body.question, { min: 2, max: 300, name: '問題' });
+  const plan = body.plan && typeof body.plan === 'object' ? body.plan : {};
+  const words = [...(Array.isArray(plan.pages) ? plan.pages : []), ...(Array.isArray(plan.keywords) ? plan.keywords : [])]
+    .filter((x) => typeof x === 'string').map((x) => x.replace(/[^\w\s'/:-]/g, '').slice(0, 60)).filter(Boolean).slice(0, 8);
+  const extra = typeof body.body === 'string' ? body.body.trim().slice(0, 1000) : '';
+  const text = 'AI 在 wiki 裡找不到這個問題的答案，懂的玩家幫忙回答！\n回答被選為最佳解答、經管理員確認後，會收進好查攻略的 AI 資料庫，之後大家問到就答得出來。' + (extra ? '\n\n補充說明：' + extra : '');
+  const r = await env.DB.prepare(
+    `INSERT INTO posts(game,category,title,body,user_id,created_at,bounty,ref_question,ref_keywords) VALUES(?,?,?,?,?,?,1,?,?)`
+  ).bind(game, 'help', short(question, 58), text, user.id, now(), question, JSON.stringify(words)).run();
+  return { id: r.meta.last_row_id };
+}
+
+// ---------- 最佳解答 ----------
+
+export async function setBest(env, user, postId, body) {
+  postId = int(postId);
+  const replyId = body.reply_id == null ? null : int(body.reply_id, '回覆');
+  const p = await env.DB.prepare(`SELECT id, user_id, title, bounty, kb_status FROM posts WHERE id=?`).bind(postId).first();
+  if (!p) throw new HttpError(404, '找不到這篇文章');
+  if (p.user_id !== user.id && user.role !== 'admin') throw new HttpError(403, '只有發文的人可以選最佳解答');
+  if (p.kb_status === 'added') throw new HttpError(400, '這個答案已經收進 AI 資料庫，不能再換了');
+  let r = null;
+  if (replyId) {
+    r = await env.DB.prepare(`SELECT id, user_id FROM replies WHERE id=? AND post_id=?`).bind(replyId, postId).first();
+    if (!r) throw new HttpError(404, '找不到這則回覆');
+  }
+  await env.DB.prepare(`UPDATE posts SET best_reply_id=?, kb_status=? WHERE id=?`)
+    .bind(replyId, replyId && p.bounty ? 'pending' : null, postId).run();
+  if (r) await notify(env.DB, r.user_id, user.id, `你在「${short(p.title)}」的回覆被選為最佳解答！`, `#/post/${postId}`);
+  return { ok: true, best_reply_id: replyId };
+}
+
+// ---------- 收進 AI 資料庫（管理員） ----------
+
+export async function addToKb(env, user, postId, origin) {
+  postId = int(postId);
+  const p = await env.DB.prepare(`SELECT * FROM posts WHERE id=?`).bind(postId).first();
+  if (!p || !p.best_reply_id) throw new HttpError(400, '這篇文章還沒有最佳解答');
+  if (p.kb_status === 'added') throw new HttpError(400, '已經收進資料庫了');
+  const r = await env.DB.prepare(`SELECT r.body, r.user_id, u.username FROM replies r JOIN users u ON u.id=r.user_id WHERE r.id=?`).bind(p.best_reply_id).first();
+  if (!r) throw new HttpError(404, '找不到最佳解答');
+  let words = [];
+  try { words = JSON.parse(p.ref_keywords || '[]'); } catch { /* 沒有 */ }
+  const question = p.ref_question || p.title;
+  const pageName = 'Community: ' + (words[0] || p.title).slice(0, 60);
+  const body = `Q: ${question}\nA: ${r.body}\n(玩家 ${r.username} 提供)\nKeywords: ${words.join(', ')}`;
+  const day = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM kb WHERE game=? AND url=?`).bind(p.game, `${origin}/#/post/${postId}`),
+    env.DB.prepare(`INSERT INTO kb(game,page,heading,body,url,revid,fetched) VALUES(?,?,?,?,?,?,?)`)
+      .bind(p.game, pageName, '玩家攻略：' + short(question, 40), body.slice(0, 3000), `${origin}/#/post/${postId}`, 'community', day),
+    env.DB.prepare(`UPDATE posts SET kb_status='added' WHERE id=?`).bind(postId),
+  ]);
+  await notify(env.DB, r.user_id, user.id, `你的回答「${short(question)}」被收進 AI 資料庫了，謝謝你！`, `#/post/${postId}`);
+  await notify(env.DB, p.user_id, user.id, `你的懸賞提問「${short(question)}」有答案了，現在 AI 也答得出來。`, `#/post/${postId}`);
+  return { ok: true };
+}
+
+// ---------- 檢舉 ----------
+
+export async function createFlag(env, user, body) {
+  await rateLimit(env.DB, `flag:${user.id}`, 10, 600000);
+  const type = oneOf(body.type, { post: 1, reply: 1 }, '檢舉對象');
+  const id = int(body.id);
+  const reason = str(body.reason, { min: 1, max: 200, name: '檢舉原因' });
+  const table = type === 'post' ? 'posts' : 'replies';
+  const t = await env.DB.prepare(`SELECT id FROM ${table} WHERE id=?`).bind(id).first();
+  if (!t) throw new HttpError(404, '找不到要檢舉的內容');
+  await env.DB.prepare(`INSERT OR IGNORE INTO flags(target_type,target_id,user_id,reason,created_at) VALUES(?,?,?,?,?)`)
+    .bind(type, id, user.id, reason, now()).run();
+  return { ok: true };
+}
+
+export async function listFlags(env) {
+  const r = await env.DB.prepare(
+    `SELECT f.id, f.target_type, f.target_id, f.reason, f.created_at, u.username AS reporter,
+            CASE f.target_type WHEN 'post' THEN (SELECT title FROM posts WHERE id=f.target_id)
+                               ELSE (SELECT substr(body,1,80) FROM replies WHERE id=f.target_id) END AS preview,
+            CASE f.target_type WHEN 'post' THEN f.target_id ELSE (SELECT post_id FROM replies WHERE id=f.target_id) END AS post_id
+     FROM flags f JOIN users u ON u.id=f.user_id WHERE f.resolved=0 ORDER BY f.id DESC LIMIT 50`
+  ).all();
+  return r.results;
+}
+
+export async function resolveFlag(env, user, flagId, body) {
+  flagId = int(flagId);
+  const action = oneOf(body.action, { dismiss: 1, delete: 1 }, '處理方式');
+  const f = await env.DB.prepare(`SELECT target_type, target_id FROM flags WHERE id=?`).bind(flagId).first();
+  if (!f) throw new HttpError(404, '找不到這筆檢舉');
+  if (action === 'delete') {
+    try {
+      if (f.target_type === 'post') await deletePost(env, user, f.target_id);
+      else await deleteReply(env, user, f.target_id);
+    } catch (e) { if (!(e instanceof HttpError && e.status === 404)) throw e; }
+  }
+  await env.DB.prepare(`UPDATE flags SET resolved=1 WHERE target_type=? AND target_id=?`).bind(f.target_type, f.target_id).run();
+  return { ok: true };
+}
+
+export async function pendingKb(env) {
+  const r = await env.DB.prepare(
+    `SELECT p.id, p.game, p.title, p.ref_question, r.body AS answer, u.username
+     FROM posts p JOIN replies r ON r.id=p.best_reply_id JOIN users u ON u.id=r.user_id
+     WHERE p.kb_status='pending' ORDER BY p.id DESC LIMIT 30`
+  ).all();
+  return r.results;
 }

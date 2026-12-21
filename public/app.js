@@ -57,6 +57,7 @@ function svgIcon(path) {
   return s;
 }
 const SEND = 'M5 12h14M13 6l6 6-6 6';
+const CAMERA = 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8z';
 
 function logoMini() {
   const span = h('span', { class: 'logo', 'aria-hidden': 'true' });
@@ -103,8 +104,17 @@ async function api(path, { method = 'GET', body } = {}) {
 }
 
 async function refreshUser() {
-  try { state.user = (await api('/api/me')).user; } catch { state.user = null; }
+  try { const r = await api('/api/me'); state.user = r.user; setBell(r.unread || 0); } catch { state.user = null; }
   state.userLoaded = true;
+}
+
+function setBell(n) {
+  const bell = $('#bell');
+  bell.hidden = !state.user;
+  const c = $('#bellCount');
+  c.textContent = n > 99 ? '99+' : String(n);
+  c.hidden = !n;
+  bell.setAttribute('aria-label', n ? `通知（${n} 則未讀）` : '通知');
 }
 
 function needLogin(msg = '登入後才能使用這個功能') {
@@ -143,6 +153,7 @@ const routes = [
   [/^\/route$/, viewRoute, 'route'],
   [/^\/me$/, viewMe, 'me'],
   [/^\/admin$/, viewAdmin, 'me'],
+  [/^\/notices$/, viewNotices, 'me'],
 ];
 
 let renderId = 0;
@@ -157,6 +168,8 @@ async function route() {
   });
   $('#gameName').textContent = GAMES[state.game];
   if (!state.userLoaded) await refreshUser();
+  else if (state.user) api('/api/me').then((r) => setBell(r.unread || 0)).catch(() => {});
+  else setBell(0);
   const view = $('#view');
   const out = h('div', { class: 'stack', style: 'gap:18px' });
   try {
@@ -217,44 +230,140 @@ async function viewAsk(out) {
   const chat = state.chats[g];
   if (!chat.length) {
     msgs.append(h('div', { class: 'bot' }, h('div', { class: 'who' }, logoMini(), '好查攻略 AI'),
-      h('div', null, `嗨！想查${GAMES[g]}的什麼？我會從 ${WIKI[g].name} 找答案，並附上出處。`),
+      h('div', null, `嗨！想查${GAMES[g]}的什麼？我會從 ${WIKI[g].name} 找答案並附上出處。也可以按 📷 傳遊戲截圖問我。`),
       h('div', { class: 'chips' }, HOT[g].slice(0, 3).map((q) => h('button', { class: 'chip', type: 'button', onclick: () => send(q) }, q)))));
   }
-  for (const m of chat) msgs.append(m.role === 'user' ? h('div', { class: 'me' }, m.text) : answerCard(m.q, m.data));
-  const input = h('input', { id: 'askQ', type: 'text', placeholder: '輸入問題…', autocomplete: 'off', 'aria-label': '輸入問題', maxlength: '300' });
-  const btn = h('button', { class: 'iconbtn', type: 'submit', 'aria-label': '送出問題' }, svgIcon(SEND));
-  const form = h('form', { class: 'askbox', onsubmit: (e) => { e.preventDefault(); const v = input.value; input.value = ''; send(v); } }, input, btn);
-  out.append(h('h1', null, `${GAMES[g]} 攻略問答`), msgs, h('div', { class: 'composer' }, form));
+  for (const m of chat) msgs.append(m.role === 'user' ? userBubble(m.text, m.image) : answerCard(m.q, m.data));
 
-  async function send(q) {
+  let image = null;
+  const preview = h('div', { class: 'imgprev', hidden: true });
+  const file = h('input', { id: 'askImg', type: 'file', accept: 'image/*', hidden: true });
+  file.addEventListener('change', async () => {
+    const f = file.files && file.files[0];
+    file.value = '';
+    if (!f) return;
+    try {
+      image = await shrinkImage(f);
+      preview.replaceChildren(h('img', { src: image, alt: '要問的截圖' }),
+        h('span', null, '已附上截圖'), h('button', { class: 'btn small secondary', type: 'button', onclick: () => { image = null; preview.hidden = true; } }, '移除'));
+      preview.hidden = false;
+    } catch (e) { toast(e.message); }
+  });
+  const camBtn = h('button', { class: 'iconbtn ghost', type: 'button', 'aria-label': '附上遊戲截圖', onclick: () => file.click() }, svgIcon(CAMERA));
+  const input = h('input', { id: 'askQ', type: 'text', placeholder: '輸入問題，或附上截圖…', autocomplete: 'off', 'aria-label': '輸入問題', maxlength: '300' });
+  const btn = h('button', { class: 'iconbtn', type: 'submit', 'aria-label': '送出問題' }, svgIcon(SEND));
+  const form = h('form', { class: 'askbox', onsubmit: (e) => { e.preventDefault(); const v = input.value; input.value = ''; const img = image; image = null; preview.hidden = true; send(v, img); } }, camBtn, input, btn, file);
+  out.append(h('h1', null, `${GAMES[g]} 攻略問答`), msgs, h('div', { class: 'composer' }, preview, form));
+
+  async function send(q, img) {
     q = (q || '').trim();
-    if (!q || state.asking) return;
+    if ((!q && !img) || state.asking) return;
     if (q.length > 300) { toast('問題最多 300 個字'); return; }
     state.asking = true; btn.disabled = true;
     const box = $('#msgs') || msgs;
-    chat.push({ role: 'user', text: q });
-    box.append(h('div', { class: 'me' }, q));
-    const typing = h('div', { class: 'typing' }, h('i'), h('i'), h('i'), '正在查 wiki 攻略…');
-    box.append(typing);
-    typing.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    const shownQ = q || '（看這張截圖）';
+    chat.push({ role: 'user', text: shownQ, image: img });
+    box.append(userBubble(shownQ, img));
+    const live = h('div', { class: 'bot' }, h('div', { class: 'who' }, logoMini(), '好查攻略 AI'));
+    const status = h('div', { class: 'typing inline' }, h('i'), h('i'), h('i'), h('span', null, '正在查 wiki 攻略…'));
+    const body = h('div', { class: 'livebody' });
+    live.append(status, body);
+    box.append(live);
+    live.scrollIntoView({ block: 'end', behavior: 'smooth' });
     const history = [];
     for (let i = 0; i < chat.length - 1; i++) {
       if (chat[i].role === 'user' && chat[i + 1] && chat[i + 1].role === 'bot') history.push({ q: chat[i].text, a: plainAnswer(chat[i + 1].data) });
     }
-    let data;
+    let data = null;
+    let text = '';
     try {
-      data = await api('/api/ask', { method: 'POST', body: { game: g, question: q, history: history.slice(-2) } });
+      await streamAsk({ game: g, question: q, image: img || undefined, history: history.slice(-2) }, {
+        status: (d) => { status.querySelector('span').textContent = d.text; },
+        delta: (d) => { text += d.text; renderLive(body, text); },
+        reset: () => { text = ''; body.replaceChildren(); },
+        done: (d) => { data = d; },
+        error: (d) => { data = { error: d.error }; },
+      });
     } catch (e) {
       data = { error: e.message };
     }
-    typing.remove();
-    chat.push({ role: 'bot', q, data });
-    const card = answerCard(q, data);
-    box.append(card);
+    if (!data) data = { error: '連線中斷了，請再試一次' };
+    chat.push({ role: 'bot', q: q || '（截圖）', data });
+    const card = answerCard(q || '（截圖）', data);
+    live.replaceWith(card);
     card.scrollIntoView({ block: 'start', behavior: 'smooth' });
     state.asking = false; btn.disabled = false;
   }
   if (state.queued) { const q = state.queued; state.queued = null; setTimeout(() => send(q), 0); }
+}
+
+function userBubble(text, img) {
+  return h('div', { class: 'me' }, img ? h('img', { src: img, alt: '附上的截圖', class: 'shot' }) : null, text);
+}
+
+// 讀取伺服器送來的串流事件
+async function streamAsk(payload, handlers) {
+  const res = await fetch('/api/ask/stream', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  if (!res.ok || !res.body) {
+    let msg = `發生錯誤（${res.status}）`;
+    try { msg = (await res.json()).error || msg; } catch { /* 不是 JSON */ }
+    throw new Error(msg);
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      let event = 'message', data = '';
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) data += line.slice(5).trim();
+      }
+      let d = {};
+      try { d = JSON.parse(data || '{}'); } catch { continue; }
+      if (handlers[event]) handlers[event](d);
+    }
+  }
+}
+
+// 串流中的回答：先顯示摘要和重點，其他欄位等完成後再整理
+function renderLive(el, text) {
+  const nodes = [];
+  const items = [];
+  for (let line of text.split('\n')) {
+    line = line.trim();
+    if (!line) continue;
+    if (/^(出處|時間|版本|進度)[:：]/.test(line)) continue;
+    const m1 = line.match(/^摘要[:：]\s*(.*)$/);
+    if (m1) { nodes.push(h('div', { class: 'sum' }, m1[1])); continue; }
+    const m2 = line.match(/^(?:[-•*]|\d+[.、)])\s*(.+)$/);
+    if (m2) { items.push(m2[1].replace(/\*\*/g, '')); continue; }
+    if (/^找不到/.test(line)) continue;
+    nodes.push(h('div', null, line.replace(/\*\*/g, '')));
+  }
+  if (items.length) nodes.push(h('ol', null, items.map((s) => h('li', null, s))));
+  el.replaceChildren(...nodes);
+}
+
+// 把照片縮小成 1024 像素以內的 JPEG
+async function shrinkImage(file) {
+  if (!/^image\//.test(file.type)) throw new Error('請選擇圖片檔');
+  if (file.size > 15e6) throw new Error('圖片太大了');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('讀不到這張圖片')); i.src = url; });
+    const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.82);
+  } finally { URL.revokeObjectURL(url); }
 }
 
 function plainAnswer(d) {
@@ -269,21 +378,26 @@ function answerCard(q, d) {
     return card;
   }
   if (d.notice) card.append(h('div', { class: 'note' }, d.notice));
+  if (d.seen) card.append(h('div', { class: 'muted small' }, `👀 截圖裡看到：${d.seen}`));
   card.append(h('div', { class: 'sum' }, d.summary || '（沒有內容）'));
   if (d.steps && d.steps.length) card.append(h('ol', null, d.steps.map((s) => h('li', null, s))));
   if (d.excerpts && d.excerpts.length) {
     for (const x of d.excerpts) card.append(h('div', { class: 'excerpt' }, h('b', null, `[${x.n}] ${x.page}${x.heading ? ' › ' + x.heading : ''}`), h('br'), x.text));
   }
+  const chips = h('div', { class: 'row' });
+  if (d.time) chips.append(h('span', { class: 'pill' }, `⏱ ${d.time}（AI 估計）`));
+  if (chips.childNodes.length) card.append(chips);
+  if (d.progress_note) card.append(h('div', { class: 'note ok' }, h('b', null, '依你的進度：'), d.progress_note));
   if (d.version_note) card.append(h('div', { class: 'note' }, h('b', null, '版本提醒：'), d.version_note));
   if (d.sources && d.sources.length) {
     const g = state.game;
     card.append(h('div', { class: 'src' },
-      h('div', { class: 'label', style: 'margin:0' }, `出處：${WIKI[g].name}（${WIKI[g].license}）`),
+      h('div', { class: 'label', style: 'margin:0' }, `出處：${WIKI[g].name}（${WIKI[g].license}）${d.sources.some((s) => s.community) ? '、玩家攻略' : ''}`),
       d.sources.map((s) => {
         const url = safeUrl(s.url);
-        const label = `📄 ${s.page}${s.heading ? ' › ' + s.heading : ''}`;
-        return h('div', null, url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, label) : label,
-          s.fetched ? h('span', { class: 'muted small' }, `　資料日期 ${s.fetched}`) : null);
+        const label = `${s.community ? '🧑‍🤝‍🧑' : '📄'} ${s.community ? s.heading : s.page + (s.heading ? ' › ' + s.heading : '')}`;
+        return h('div', null, url ? h('a', { href: url, target: s.community ? null : '_blank', rel: 'noopener' }, label) : label,
+          s.fetched ? h('span', { class: 'muted small' }, s.community ? '　玩家提供' : `　資料日期 ${s.fetched}`) : null);
       })));
   }
   if (d.found && !d.off_topic) {
@@ -291,7 +405,7 @@ function answerCard(q, d) {
     favBtn.addEventListener('click', async () => {
       favBtn.disabled = true;
       try {
-        await api('/api/favorites', { method: 'POST', body: { game: state.game, question: q, answer: plainAnswer(d) || d.summary, sources: (d.sources || []).map((s) => ({ page: s.page, url: s.url })) } });
+        await api('/api/favorites', { method: 'POST', body: { game: state.game, question: q, answer: plainAnswer(d) || d.summary, sources: (d.sources || []).map((s) => ({ page: s.community ? s.heading : s.page, url: s.url })) } });
         favBtn.textContent = '★ 已收藏'; toast('已加入收藏');
       } catch (e) { favBtn.disabled = false; toast(e.message); }
     });
@@ -300,6 +414,18 @@ function answerCard(q, d) {
       location.hash = '#/new';
     } }, '⚑ 回報錯誤');
     card.append(h('div', { class: 'acts' }, favBtn, bugBtn));
+  } else if (!d.off_topic && q && q !== '（截圖）') {
+    // 找不到答案：發起懸賞提問
+    const bountyBtn = h('button', { class: 'btn small accent', type: 'button' }, '🙋 發起懸賞提問，請玩家幫忙');
+    bountyBtn.addEventListener('click', async () => {
+      bountyBtn.disabled = true;
+      try {
+        const r = await api('/api/bounty', { method: 'POST', body: { game: state.game, question: q, plan: d.plan || {} } });
+        toast('已發到論壇，有人回答會通知你');
+        location.hash = `#/post/${r.id}`;
+      } catch (e) { bountyBtn.disabled = false; toast(e.message); }
+    });
+    card.append(h('p', { class: 'muted small', style: 'margin:0' }, '玩家的回答被選為最佳解答、經管理員確認後，會收進 AI 資料庫。'), h('div', { class: 'acts' }, bountyBtn));
   }
   return card;
 }
@@ -308,10 +434,13 @@ function answerCard(q, d) {
 function postCard(p) {
   return h('a', { class: 'post', href: `#/post/${p.id}` },
     h('div', { class: 'row', style: 'gap:6px' },
+      p.bounty ? h('span', { class: 'tag bounty' }, '🙋 懸賞') : null,
       h('span', { class: p.category === 'bug' ? 'tag bug' : 'tag' }, CATEGORIES[p.category] || p.category),
-      p.category === 'bug' && p.bug_status ? h('span', { class: `status ${p.bug_status}` }, BUG_STATUS[p.bug_status]) : null),
+      p.category === 'bug' && p.bug_status ? h('span', { class: `status ${p.bug_status}` }, BUG_STATUS[p.bug_status]) : null,
+      p.best_reply_id ? h('span', { class: 'status fixed' }, '✓ 已解決') : null,
+      p.kb_status === 'added' ? h('span', { class: 'status fixed' }, '已收進 AI') : null),
     h('div', { class: 't', style: 'margin-top:6px' }, p.title),
-    p.preview ? h('div', { class: 'p' }, p.preview) : null,
+    p.preview && !p.bounty ? h('div', { class: 'p' }, p.preview) : null,
     h('div', { class: 'meta' }, h('span', null, p.username), h('span', null, timeAgo(p.created_at)),
       h('span', null, `💬 ${p.reply_count}`), h('span', null, `👍 ${p.like_count}`)));
 }
@@ -319,20 +448,21 @@ function postCard(p) {
 async function viewForum(out) {
   const g = state.game;
   const cat = state.forumCat || '';
-  out.append(h('div', null, h('h1', null, `${GAMES[g]} 論壇`), h('p', { class: 'sub' }, '分享攻略、發問，或回報攻略和 App 的問題。')));
+  out.append(h('div', null, h('h1', null, `${GAMES[g]} 論壇`), h('p', { class: 'sub' }, '分享攻略、發問、回答懸賞，或回報攻略和 App 的問題。')));
   const chips = h('div', { class: 'chips' },
-    [['', '全部'], ...Object.entries(CATEGORIES)].map(([k, v]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(k === cat), onclick: () => { state.forumCat = k; route(); } }, v)));
+    [['', '全部'], ['bounty', '🙋 懸賞'], ...Object.entries(CATEGORIES)].map(([k, v]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(k === cat), onclick: () => { state.forumCat = k; route(); } }, v)));
   out.append(chips);
+  const qs = `/api/posts?game=${g}${cat === 'bounty' ? '&bounty=1' : cat ? '&category=' + cat : ''}`;
   const list = h('div', { class: 'stack' });
-  const d = await api(`/api/posts?game=${g}${cat ? '&category=' + cat : ''}`);
-  if (!d.items.length) list.append(h('div', { class: 'empty' }, cat ? `「${CATEGORIES[cat]}」還沒有文章。` : '還沒有人發文，來當第一個吧！'));
+  const d = await api(qs);
+  if (!d.items.length) list.append(h('div', { class: 'empty' }, cat === 'bounty' ? '目前沒有懸賞提問。AI 答不出來的問題會出現在這裡。' : cat ? `「${CATEGORIES[cat]}」還沒有文章。` : '還沒有人發文，來當第一個吧！'));
   else list.append(...d.items.map(postCard));
   if (d.more) {
     let last = d.items[d.items.length - 1].id;
     const more = h('button', { class: 'btn secondary block', type: 'button' }, '載入更多');
     more.addEventListener('click', async () => {
       more.disabled = true;
-      const n = await api(`/api/posts?game=${g}${cat ? '&category=' + cat : ''}&before=${last}`);
+      const n = await api(`${qs}&before=${last}`);
       more.before(...n.items.map(postCard));
       if (n.items.length) last = n.items[n.items.length - 1].id;
       if (!n.more) more.remove(); else more.disabled = false;
@@ -342,10 +472,30 @@ async function viewForum(out) {
   out.append(list, h('a', { class: 'btn fab', href: '#/new' }, '＋ 發文'));
 }
 
+// 檢舉：在按鈕旁邊展開選原因
+function flagButton(type, id) {
+  const wrap = h('span', { class: 'row', style: 'gap:6px' });
+  const btn = h('button', { class: 'btn small ghost', type: 'button' }, '檢舉');
+  btn.addEventListener('click', () => {
+    if (!state.user) { toast('登入後才能檢舉'); return; }
+    const sel = h('select', { 'aria-label': '檢舉原因', class: 'mini-select' }, ['廣告或洗版', '不雅或攻擊言論', '錯誤或誤導的攻略', '其他'].map((r) => h('option', { value: r }, r)));
+    const ok = h('button', { class: 'btn small danger', type: 'button' }, '送出');
+    ok.addEventListener('click', async () => {
+      ok.disabled = true;
+      try { await api('/api/flags', { method: 'POST', body: { type, id, reason: sel.value } }); wrap.replaceChildren(h('span', { class: 'muted small' }, '已檢舉，管理員會處理')); }
+      catch (e) { toast(e.message); ok.disabled = false; }
+    });
+    wrap.replaceChildren(sel, ok, h('button', { class: 'btn small secondary', type: 'button', onclick: () => wrap.replaceChildren(btn) }, '取消'));
+  });
+  wrap.append(btn);
+  return wrap;
+}
+
 async function viewPost(out, id) {
   const d = await api(`/api/posts/${id}`);
   const p = d.post;
   if (p.game !== state.game) { state.game = p.game; save('hc-game', p.game); $('#gameName').textContent = GAMES[p.game]; }
+  const canPick = (p.mine || d.canModerate) && p.kb_status !== 'added';
   out.append(h('a', { href: '#/forum', class: 'small' }, '‹ 回論壇'));
   const likeBtn = h('button', { class: p.liked ? 'btn small accent' : 'btn small secondary', type: 'button' }, `👍 ${p.like_count}`);
   likeBtn.addEventListener('click', async () => {
@@ -359,13 +509,15 @@ async function viewPost(out, id) {
   });
   const head = h('div', { class: 'card stack' },
     h('div', { class: 'row', style: 'gap:6px' },
+      p.bounty ? h('span', { class: 'tag bounty' }, '🙋 懸賞提問') : null,
       h('span', { class: p.category === 'bug' ? 'tag bug' : 'tag' }, CATEGORIES[p.category]),
       p.category === 'bug' ? h('span', { class: 'tag' }, BUG_TYPES[p.bug_type] || '') : null,
-      p.category === 'bug' ? h('span', { class: `status ${p.bug_status}`, id: 'bugStatus' }, BUG_STATUS[p.bug_status]) : null),
-    h('h2', null, p.title),
+      p.category === 'bug' ? h('span', { class: `status ${p.bug_status}`, id: 'bugStatus' }, BUG_STATUS[p.bug_status]) : null,
+      p.kb_status === 'added' ? h('span', { class: 'status fixed' }, '已收進 AI 資料庫') : null),
+    h('h2', null, p.bounty && p.ref_question ? p.ref_question : p.title),
     h('div', { class: 'meta', style: 'margin-top:0' }, h('span', null, p.username), h('span', null, timeAgo(p.created_at))),
     h('div', { class: 'body' }, p.body));
-  if (p.ref_question) {
+  if (p.ref_question && !p.bounty) {
     head.append(h('div', { class: 'note' }, h('b', null, '回報的 AI 回答'), h('br'), `問題：${p.ref_question}`, h('br'), p.ref_answer || ''));
   }
   const actions = h('div', { class: 'acts' }, likeBtn);
@@ -374,6 +526,7 @@ async function viewPost(out, id) {
       await api(`/api/posts/${p.id}`, { method: 'DELETE' }); toast('文章已刪除'); location.hash = '#/forum';
     }) }, '刪除文章'));
   }
+  if (!p.mine) actions.append(flagButton('post', p.id));
   head.append(actions);
   if (p.category === 'bug' && d.canModerate) {
     const sel = h('select', { id: 'statusSel', 'aria-label': '處理狀態' }, Object.entries(BUG_STATUS).map(([k, v]) => {
@@ -383,32 +536,57 @@ async function viewPost(out, id) {
       try {
         await api(`/api/posts/${p.id}/status`, { method: 'POST', body: { status: sel.value } });
         const b = $('#bugStatus'); if (b) { b.textContent = BUG_STATUS[sel.value]; b.className = `status ${sel.value}`; }
-        toast('狀態已更新');
+        toast('狀態已更新，已通知回報的人');
       } catch (e) { toast(e.message); }
     });
     head.append(h('label', { class: 'field' }, h('span', null, '管理員：更新處理狀態'), sel));
   }
+  if (d.canModerate && p.best_reply_id && p.kb_status !== 'added') {
+    const kbBtn = h('button', { class: 'btn accent', type: 'button' }, '把最佳解答收進 AI 資料庫');
+    kbBtn.addEventListener('click', async () => {
+      kbBtn.disabled = true;
+      try { await api(`/api/posts/${p.id}/kb`, { method: 'POST', body: {} }); toast('已收進 AI 資料庫'); route(); }
+      catch (e) { toast(e.message); kbBtn.disabled = false; }
+    });
+    head.append(h('div', { class: 'note ok' }, '管理員：確認最佳解答正確後，收進資料庫，之後 AI 就能用它回答。'), kbBtn);
+  }
   out.append(head);
 
+  const sorted = [...d.replies].sort((a, b) => (b.id === p.best_reply_id) - (a.id === p.best_reply_id));
   const replies = h('div', { class: 'card' });
-  if (!d.replies.length) replies.append(h('p', { class: 'muted', style: 'margin:0' }, '還沒有回覆。'));
-  for (const r of d.replies) {
-    const del = (r.mine || d.canModerate) ? h('button', { class: 'btn small secondary', type: 'button', onclick: (e) => confirmDelete(e.target.parentElement, async () => {
-      await api(`/api/replies/${r.id}`, { method: 'DELETE' }); toast('回覆已刪除'); route();
-    }) }, '刪除') : null;
-    replies.append(h('div', { class: 'reply' }, h('div', { class: 'spread' }, h('div', { class: 'meta', style: 'margin:0' }, h('b', null, r.username), h('span', null, timeAgo(r.created_at))), del), h('div', { class: 'body' }, r.body)));
+  if (!sorted.length) replies.append(h('p', { class: 'muted', style: 'margin:0' }, p.bounty ? '還沒有人回答，知道答案就來幫忙吧！' : '還沒有回覆。'));
+  for (const r of sorted) {
+    const isBest = r.id === p.best_reply_id;
+    const tools = h('div', { class: 'row', style: 'gap:6px' });
+    if (canPick && !isBest && !r.mine) {
+      tools.append(h('button', { class: 'btn small accent', type: 'button', onclick: async (e) => {
+        e.target.disabled = true;
+        try { await api(`/api/posts/${p.id}/best`, { method: 'POST', body: { reply_id: r.id } }); toast('已選為最佳解答'); route(); }
+        catch (x) { toast(x.message); e.target.disabled = false; }
+      } }, '✓ 選為最佳解答'));
+    }
+    if (r.mine || d.canModerate) {
+      tools.append(h('button', { class: 'btn small secondary', type: 'button', onclick: () => confirmDelete(tools, async () => {
+        await api(`/api/replies/${r.id}`, { method: 'DELETE' }); toast('回覆已刪除'); route();
+      }) }, '刪除'));
+    }
+    if (!r.mine) tools.append(flagButton('reply', r.id));
+    replies.append(h('div', { class: isBest ? 'reply best' : 'reply' },
+      isBest ? h('div', { class: 'bestlabel' }, '✓ 最佳解答') : null,
+      h('div', { class: 'meta', style: 'margin:0' }, h('b', null, r.username), h('span', null, timeAgo(r.created_at))),
+      h('div', { class: 'body' }, r.body), tools));
   }
-  out.append(h('h2', null, `回覆（${d.replies.length}）`), replies);
+  out.append(h('h2', null, `${p.bounty ? '回答' : '回覆'}（${d.replies.length}）`), replies);
 
   if (state.user) {
-    const ta = h('textarea', { id: 'replyBody', maxlength: '1500', placeholder: '寫下你的回覆…', style: 'min-height:80px' });
+    const ta = h('textarea', { id: 'replyBody', maxlength: '1500', placeholder: p.bounty ? '寫下你的答案，越清楚越好…' : '寫下你的回覆…', style: 'min-height:80px' });
     const err = h('p', { class: 'err' });
-    const sendBtn = h('button', { class: 'btn', type: 'submit' }, '送出回覆');
+    const sendBtn = h('button', { class: 'btn', type: 'submit' }, p.bounty ? '送出答案' : '送出回覆');
     out.append(h('form', { class: 'stack', onsubmit: async (e) => {
       e.preventDefault(); err.textContent = ''; sendBtn.disabled = true;
-      try { await api(`/api/posts/${p.id}/replies`, { method: 'POST', body: { body: ta.value } }); toast('已回覆'); route(); }
+      try { await api(`/api/posts/${p.id}/replies`, { method: 'POST', body: { body: ta.value } }); toast('已送出'); route(); }
       catch (x) { err.textContent = x.message; sendBtn.disabled = false; }
-    } }, h('label', { class: 'field' }, h('span', null, '回覆'), ta), err, sendBtn));
+    } }, h('label', { class: 'field' }, h('span', null, p.bounty ? '我知道答案' : '回覆'), ta), err, sendBtn));
   } else {
     out.append(needLogin('登入後就能回覆和按讚。'));
   }
@@ -507,7 +685,7 @@ async function viewMe(out) {
     h('div', null, h('h1', null, u.username), h('p', { class: 'sub' }, u.role === 'admin' ? '管理員' : '一般會員')),
     h('button', { class: 'btn secondary small', type: 'button', onclick: async () => {
       await api('/api/logout', { method: 'POST', body: {} }).catch(() => {});
-      state.user = null; state.chats = { mc: [], dst: [] }; toast('已登出'); route();
+      state.user = null; state.chats = { mc: [], dst: [] }; setBell(0); toast('已登出'); route();
     } }, '登出')));
   if (u.role === 'admin') out.append(h('a', { class: 'btn accent block', href: '#/admin' }, '管理後台'));
 
@@ -553,7 +731,7 @@ function authForms() {
         e.preventDefault(); err.textContent = ''; btn.disabled = true;
         try {
           const r = await api(mode === 'login' ? '/api/login' : '/api/register', { method: 'POST', body: { username: name.value.trim(), password: pw.value } });
-          state.user = r.user; toast(mode === 'login' ? '歡迎回來！' : '註冊成功！');
+          state.user = r.user; refreshUser(); toast(mode === 'login' ? '歡迎回來！' : '註冊成功！');
           location.hash = state.afterLogin || '#/home'; state.afterLogin = null; route();
         } catch (x) { err.textContent = x.message; btn.disabled = false; }
       } },
@@ -565,6 +743,17 @@ function authForms() {
   };
   draw();
   return wrap;
+}
+
+// ---------- 通知 ----------
+async function viewNotices(out) {
+  if (!state.user) { out.append(h('h1', null, '通知'), needLogin()); return; }
+  const d = await api('/api/notifications');
+  out.append(h('h1', null, '通知'));
+  if (!d.items.length) out.append(h('div', { class: 'empty' }, '還沒有通知。有人回覆你、你的答案被選為最佳解答、Bug 狀態更新時都會通知你。'));
+  else out.append(h('div', { class: 'stack' }, d.items.map((n) => h('a', { class: n.read ? 'notice-item' : 'notice-item unread', href: n.link.startsWith('#/') ? n.link : '#/home' },
+    h('div', null, n.text), h('div', { class: 'muted small' }, timeAgo(n.created_at))))));
+  if (d.items.some((n) => !n.read)) api('/api/notifications/read', { method: 'POST', body: {} }).then(() => setBell(0)).catch(() => {});
 }
 
 // ---------- 管理後台 ----------
@@ -579,6 +768,35 @@ async function viewAdmin(out) {
     h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'tag' }, GAMES[b.game]), h('span', { class: 'tag bug' }, BUG_TYPES[b.bug_type]), h('span', { class: `status ${b.bug_status}` }, BUG_STATUS[b.bug_status])),
     h('div', { class: 't', style: 'margin-top:6px' }, b.title), h('div', { class: 'meta' }, h('span', null, b.username), h('span', null, timeAgo(b.created_at))))))
     : h('div', { class: 'empty' }, '目前沒有待處理的 Bug。'));
+
+  out.append(h('h2', null, `待收進 AI 的玩家答案（${d.pendingKb.length}）`));
+  out.append(d.pendingKb.length ? h('div', { class: 'stack' }, d.pendingKb.map((k) => {
+    const btn = h('button', { class: 'btn small accent', type: 'button' }, '收進 AI 資料庫');
+    const card = h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'tag' }, GAMES[k.game]), h('a', { href: `#/post/${k.id}`, class: 'small' }, '看文章')),
+      h('b', null, k.ref_question || k.title), h('div', { class: 'body small' }, `${k.username}：${k.answer}`), h('div', { class: 'acts' }, btn));
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try { await api(`/api/posts/${k.id}/kb`, { method: 'POST', body: {} }); card.replaceChildren(h('span', { class: 'muted small' }, '✓ 已收進 AI 資料庫')); }
+      catch (e) { toast(e.message); btn.disabled = false; }
+    });
+    return card;
+  })) : h('p', { class: 'muted small', style: 'margin:0' }, '目前沒有。懸賞提問被選出最佳解答後會出現在這裡。'));
+
+  out.append(h('h2', null, `檢舉（${d.flags.length}）`));
+  out.append(d.flags.length ? h('div', { class: 'stack' }, d.flags.map((f) => {
+    const card = h('div', { class: 'card stack small' },
+      h('div', null, h('b', null, f.target_type === 'post' ? '文章' : '回覆'), `：${f.preview || '（已刪除）'}`),
+      h('div', { class: 'muted' }, `原因：${f.reason}（${f.reporter}，${timeAgo(f.created_at)}）`));
+    const act = (action) => async () => {
+      try { await api(`/api/admin/flags/${f.id}`, { method: 'POST', body: { action } }); card.replaceChildren(h('span', { class: 'muted' }, action === 'delete' ? '✓ 已刪除內容' : '✓ 已略過')); }
+      catch (e) { toast(e.message); }
+    };
+    card.append(h('div', { class: 'acts' },
+      f.post_id ? h('a', { class: 'btn small secondary', href: `#/post/${f.post_id}` }, '查看') : null,
+      h('button', { class: 'btn small danger', type: 'button', onclick: act('delete') }, '刪除內容'),
+      h('button', { class: 'btn small secondary', type: 'button', onclick: act('dismiss') }, '沒問題，略過')));
+    return card;
+  })) : h('p', { class: 'muted small', style: 'margin:0' }, '目前沒有檢舉。'));
 
   out.append(h('h2', null, 'AI 使用量（每天）'));
   out.append(d.aiUsage.length ? h('div', { class: 'card small' }, d.aiUsage.map((u) => h('div', { class: 'spread' }, h('span', null, u.day), h('b', null, `${u.n} 題`)))) : h('p', { class: 'muted small', style: 'margin:0' }, '還沒有人問過 AI。'));

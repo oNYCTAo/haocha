@@ -43,6 +43,8 @@ export function int(v, name = 'id') {
 export async function readJson(request) {
   const ct = request.headers.get('content-type') || '';
   if (!ct.includes('application/json')) throw new HttpError(415, '請用 JSON 送出');
+  const len = Number(request.headers.get('content-length') || 0);
+  if (len > 2_000_000) throw new HttpError(413, '資料太大了（例如圖片太大）');
   try { return await request.json(); } catch { throw new HttpError(400, '資料格式不正確'); }
 }
 

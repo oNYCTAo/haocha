@@ -1,5 +1,5 @@
 // 資料庫結構。Worker 第一次被呼叫時自動建立，不需要另外執行 migration。
-export const SCHEMA_VERSION = '1';
+export const SCHEMA_VERSION = '2';
 
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)`,
@@ -76,6 +76,32 @@ export const SCHEMA = [
     fetched TEXT,
     chunks INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (game, page))`,
+  `CREATE TABLE IF NOT EXISTS flags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_type TEXT NOT NULL,
+    target_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    resolved INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (target_type, target_id, user_id))`,
+  `CREATE INDEX IF NOT EXISTS idx_flags_open ON flags(resolved, id DESC)`,
+  `CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    link TEXT NOT NULL,
+    read INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, id DESC)`,
+];
+
+// 舊資料庫要補的欄位（已經有了會出錯，忽略就好）
+const ALTERS = [
+  `ALTER TABLE posts ADD COLUMN bounty INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE posts ADD COLUMN best_reply_id INTEGER`,
+  `ALTER TABLE posts ADD COLUMN ref_keywords TEXT`,
+  `ALTER TABLE posts ADD COLUMN kb_status TEXT`,
 ];
 
 let ready = null;
@@ -88,6 +114,9 @@ export function ensureSchema(db) {
         if (row && row.value === SCHEMA_VERSION) return;
       } catch (e) { /* meta 還不存在 */ }
       await db.batch(SCHEMA.map((s) => db.prepare(s)));
+      for (const a of ALTERS) {
+        try { await db.prepare(a).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+      }
       await db.prepare(`INSERT OR REPLACE INTO meta(key,value) VALUES('schema',?)`).bind(SCHEMA_VERSION).run();
     })().catch((e) => { ready = null; throw e; });
   }

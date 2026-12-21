@@ -73,6 +73,28 @@ await t('追問也正常（對話保留）', async () => {
   await page.waitForFunction(() => document.querySelectorAll('.bot .sum').length >= 2, null, { timeout: 15000 });
   assert.equal(await page.locator('.me').count(), 2);
 });
+await t('附上截圖提問', async () => {
+  await page.setInputFiles('#askImg', new URL('./fixtures/tiny.png', import.meta.url).pathname);
+  await page.getByText('已附上截圖').waitFor();
+  await page.locator('#askQ').press('Enter');
+  await page.getByText('截圖裡看到：一個工作台').waitFor({ timeout: 15000 });
+  assert.equal(await page.locator('.me img.shot').count(), 1);
+  await shot('03b-image');
+});
+await t('回答顯示時間估計', async () => {
+  await page.getByText('約 1 分鐘（AI 估計）').first().waitFor();
+});
+await t('問不到時可以發起懸賞提問', async () => {
+  await page.fill('#askQ', '冷門不存在的東西怎麼拿？');
+  await page.locator('#askQ').press('Enter');
+  await page.getByRole('button', { name: /發起懸賞提問/ }).waitFor({ timeout: 15000 });
+  await shot('03c-notfound');
+  await page.getByRole('button', { name: /發起懸賞提問/ }).click();
+  await page.getByText('🙋 懸賞提問').waitFor();
+  await page.getByRole('heading', { name: '冷門不存在的東西怎麼拿？' }).waitFor();
+  await shot('03d-bounty');
+  await page.goto(BASE + '/#/ask');
+});
 await t('從回答按「回報錯誤」，表單自動帶入問題', async () => {
   await page.getByRole('button', { name: '⚑ 回報錯誤' }).first().click();
   await page.getByText('回報 AI 回答的錯誤').waitFor();
@@ -107,6 +129,18 @@ await t('回覆與按讚', async () => {
   await page.getByRole('button', { name: '👍 0' }).click();
   await page.getByRole('button', { name: '👍 1' }).waitFor();
   await shot('06-post');
+});
+await t('懸賞篩選和檢舉按鈕', async () => {
+  await page.goto(BASE + '/#/forum');
+  await page.getByRole('button', { name: '🙋 懸賞' }).click();
+  await page.locator('.chip[aria-pressed="true"]', { hasText: '懸賞' }).waitFor();
+  await page.locator('.post', { hasText: '冷門不存在的東西' }).waitFor();
+  await page.getByRole('button', { name: '全部' }).click();
+});
+await t('通知頁面', async () => {
+  await page.goto(BASE + '/#/notices');
+  await page.getByRole('heading', { name: '通知' }).waitFor();
+  await shot('06b-notices');
 });
 await t('論壇分類篩選', async () => {
   await page.goto(BASE + '/#/forum');

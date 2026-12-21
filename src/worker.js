@@ -1,7 +1,7 @@
 import { ensureSchema } from './schema.js';
-import { HttpError, GAMES, json, int, now, oneOf, readJson, str } from './util.js';
+import { HttpError, GAMES, json, int, now, oneOf, readJson, str, rateLimit } from './util.js';
 import { currentUser, login, logout, register, requireAdmin, requireUser } from './auth.js';
-import { ask, aiCheck } from './ai.js';
+import { ask, askStream, aiCheck } from './ai.js';
 import { importStep, kbStatus, searchKb, glossaryHits } from './kb.js';
 import * as forum from './forum.js';
 import { STAGES } from './routes.js';
@@ -13,6 +13,7 @@ async function handleApi(request, env, ctx) {
   await ensureSchema(env.DB);
 
   // 只接受同網站送出的修改請求（防止別的網站冒用登入狀態）
+  // （下面 body 最大 2 MB，截圖提問需要）
   if (method !== 'GET') {
     const origin = request.headers.get('origin');
     if (origin && origin !== url.origin) throw new HttpError(403, '來源不正確');
@@ -23,7 +24,7 @@ async function handleApi(request, env, ctx) {
   let m;
 
   // --- 會員 ---
-  if (path === '/api/me' && method === 'GET') return json({ user });
+  if (path === '/api/me' && method === 'GET') return json({ user, unread: user ? await forum.unreadCount(env, user) : 0 });
   if (path === '/api/register' && method === 'POST') return register(env, request, body);
   if (path === '/api/login' && method === 'POST') return login(env, request, body);
   if (path === '/api/logout' && method === 'POST') return logout(env, request);
@@ -33,6 +34,18 @@ async function handleApi(request, env, ctx) {
     requireUser(user);
     return json(await ask(env, user, body));
   }
+  if (path === '/api/ask/stream' && method === 'POST') {
+    requireUser(user);
+    await rateLimit(env.DB, `ask:${user.id}`, 8, 60000);
+    return askStream(env, user, body, ctx);
+  }
+
+  // --- 懸賞、最佳解答、檢舉、通知 ---
+  if (path === '/api/bounty' && method === 'POST') return json(await forum.createBounty(env, requireUser(user), body));
+  if ((m = path.match(/^\/api\/posts\/(\d+)\/best$/)) && method === 'POST') return json(await forum.setBest(env, requireUser(user), m[1], body));
+  if (path === '/api/flags' && method === 'POST') return json(await forum.createFlag(env, requireUser(user), body));
+  if (path === '/api/notifications' && method === 'GET') return json(await forum.listNotifications(env, requireUser(user)));
+  if (path === '/api/notifications/read' && method === 'POST') return json(await forum.markNotificationsRead(env, requireUser(user)));
   if (path === '/api/search' && method === 'GET') {
     const game = oneOf(url.searchParams.get('game') || 'mc', GAMES, '遊戲');
     const q = str(url.searchParams.get('q'), { min: 1, max: 100, name: '關鍵字' });
@@ -93,7 +106,9 @@ async function handleApi(request, env, ctx) {
   }
   if ((m = path.match(/^\/api\/posts\/(\d+)\/replies$/)) && method === 'POST') return json(await forum.addReply(env, requireUser(user), m[1], body));
   if ((m = path.match(/^\/api\/posts\/(\d+)\/like$/)) && method === 'POST') return json(await forum.toggleLike(env, requireUser(user), m[1]));
-  if ((m = path.match(/^\/api\/posts\/(\d+)\/status$/)) && method === 'POST') { requireAdmin(user); return json(await forum.setBugStatus(env, m[1], body)); }
+  if ((m = path.match(/^\/api\/posts\/(\d+)\/status$/)) && method === 'POST') { requireAdmin(user); return json(await forum.setBugStatus(env, m[1], body, user)); }
+  if ((m = path.match(/^\/api\/posts\/(\d+)\/kb$/)) && method === 'POST') { requireAdmin(user); return json(await forum.addToKb(env, user, m[1], url.origin)); }
+  if ((m = path.match(/^\/api\/admin\/flags\/(\d+)$/)) && method === 'POST') { requireAdmin(user); return json(await forum.resolveFlag(env, user, m[1], body)); }
   if ((m = path.match(/^\/api\/replies\/(\d+)$/)) && method === 'DELETE') return json(await forum.deleteReply(env, requireUser(user), m[1]));
 
   // --- 管理 ---
