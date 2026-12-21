@@ -15,7 +15,7 @@
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {
-    "AI_MODELS": "@cf/meta/llama-4-scout-17b-16e-instruct,@cf/google/gemma-4-26b-a4b-it",
+    "AI_MODELS": "@cf/openai/gpt-oss-20b,@cf/meta/llama-4-scout-17b-16e-instruct",
     "DAILY_AI_LIMIT_PER_USER": "15",
     "DAILY_AI_LIMIT_TOTAL": "600"
   },

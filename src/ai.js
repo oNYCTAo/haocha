@@ -60,7 +60,11 @@ async function runModel(env, messages, maxTokens, only) {
     try {
       // 會先「思考」的模型需要更多字數額度，不然還沒回答就被截斷
       const reasoning = /gemma-4|glm|gpt-oss|qwen3/.test(m);
-      const res = await env.AI.run(m, { messages, max_tokens: reasoning ? maxTokens * 3 : maxTokens, temperature: 0.2 });
+      // 某個模型太慢（超過 20 秒）就換下一個
+      const res = await Promise.race([
+        env.AI.run(m, { messages, max_tokens: reasoning ? maxTokens * 3 : maxTokens, temperature: 0.2 }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error(`${m} 超過 20 秒沒回應`)), 20000)),
+      ]);
       const t = textOf(res);
       if (t) return { text: t, model: m, usage: res && res.usage };
       lastErr = new Error(`${m} 沒有回答內容`);
