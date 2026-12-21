@@ -1,6 +1,7 @@
 // AI 問答：先找出要查的 wiki 頁面，再只根據找到的段落回答。
 import { GAMES, HttpError, today } from './util.js';
 import { glossaryHits, searchKb } from './kb.js';
+import { GLOSSARY } from './glossary.js';
 
 const MAX_SOURCE_CHARS = 1400;
 const MAX_TOTAL_CHARS = 5000;
@@ -81,11 +82,24 @@ const ANSWER_PROMPT = (game) => `你是「好查攻略」App 的 ${GAMES[game]} 
 規則：
 1. 只能根據下面 <資料> 裡的 wiki 內容回答，不可以用自己的記憶補充或猜測。
 2. 只回答使用者問的那件事，不要額外介紹其他不相關的東西。
-3. 用繁體中文（台灣用語）。物品、生物名稱第一次出現時，在中文後面用括號附上英文原名。
-4. 資料不夠回答時，found 設為 false，summary 寫「平台資料裡沒有找到這個問題的答案」。
-5. 如果資料提到這個內容在不同版本有差異（例如舊版本做法、改版前後），寫在 version_note；沒有就留空字串。
+3. 用繁體中文（台灣用語）。物品、生物名稱第一次出現時，在中文後面用括號附上英文原名。有提供中文譯名時一定要照著用。
+4. 材料要寫出數量；合成表（Recipe grid）要說明怎麼擺。
+5. 資料不夠回答時，found 設為 false，summary 寫「平台資料裡沒有找到這個問題的答案」。
+6. 如果資料提到這個內容在不同版本有差異（例如舊版本做法、改版前後），寫在 version_note；沒有就留空字串。
 只輸出 JSON，不要有其他文字：
 {"found": true|false, "summary": "一句話直接回答", "steps": ["步驟或重點，最多 6 點"], "sources": [用到的資料編號], "version_note": ""}`;
+
+// 資料裡出現的英文名稱，附上常用中文譯名，讓 AI 翻譯一致
+function nameHints(game, text) {
+  const seen = new Map();
+  for (const [zh, en] of GLOSSARY[game] || []) {
+    if (seen.has(en)) continue;
+    const re = new RegExp('\\b' + en.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '\\b', 'i');
+    if (re.test(text)) seen.set(en, zh);
+    if (seen.size >= 30) break;
+  }
+  return [...seen].map(([en, zh]) => `${en}=${zh}`).join('、');
+}
 
 function historyMessages(history) {
   const out = [];
@@ -119,6 +133,11 @@ function sourceList(chunks) {
   return chunks.map((c, i) => ({
     n: i + 1, page: c.page, heading: c.heading, url: c.url, revid: c.revid, fetched: c.fetched,
   }));
+}
+
+function dedupeSources(list) {
+  const seen = new Set();
+  return list.filter((s) => { const k = s.page + '|' + s.heading; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 function fallbackAnswer(game, chunks, reason) {
@@ -192,13 +211,14 @@ export async function ask(env, user, body, opts = {}) {
     total += body.length;
   }
   const data = used.map((c, i) => `[${i + 1}] ${c.page}${c.heading ? ' > ' + c.heading : ''}\n${c.body}`).join('\n\n');
+  const hints = nameHints(game, data);
 
   let out, model = '';
   try {
     const r = await runModel(env, [
       { role: 'system', content: ANSWER_PROMPT(game) },
       ...hist,
-      { role: 'user', content: `<資料>\n${data}\n</資料>\n\n問題：${q}` },
+      { role: 'user', content: `<資料>\n${data}\n</資料>\n${hints ? `\n中文譯名（請照這個翻）：${hints}\n` : ''}\n問題：${q}` },
     ], 700, opts.answerModel);
     usage.push(r.usage);
     model = r.model;
@@ -217,7 +237,7 @@ export async function ask(env, user, body, opts = {}) {
     summary: String(out.summary || '').slice(0, 600),
     steps: arr(out.steps).map((s) => String(s).slice(0, 400)).slice(0, 8),
     version_note: String(out.version_note || '').slice(0, 400),
-    sources: found ? (nums.length ? all.filter((s) => nums.includes(s.n)) : all.slice(0, 2)) : [],
+    sources: found ? dedupeSources(nums.length ? all.filter((s) => nums.includes(s.n)) : all.slice(0, 2)) : [],
     meta: { model, usage },
   };
 }
