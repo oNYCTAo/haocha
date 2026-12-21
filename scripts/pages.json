@@ -1,0 +1,48 @@
+{
+  "mc": {
+    "api": "https://minecraft.wiki/api.php",
+    "base": "https://minecraft.wiki/w/",
+    "license": "CC BY-NC-SA 3.0",
+    "pages": [
+      "Crafting Table", "Crafting", "Furnace", "Smelting", "Blast Furnace", "Smoker", "Chest", "Ender Chest", "Shulker Box",
+      "Bed", "Torch", "Stick", "Planks", "Log", "Pickaxe", "Sword", "Axe", "Shovel", "Hoe", "Shield", "Bow", "Crossbow",
+      "Arrow", "Trident", "Bucket", "Water Bucket", "Milk Bucket", "Flint and Steel", "Flint", "Bread", "Food", "Hunger",
+      "Health", "Death", "Daylight cycle", "Diamond", "Diamond Ore", "Iron Ore", "Iron Ingot", "Gold Ingot", "Coal",
+      "Lapis Lazuli", "Redstone Dust", "Obsidian", "Ore", "Enchanting Table", "Enchanting", "Bookshelf", "Anvil",
+      "Smithing Table", "Brewing Stand", "Brewing", "Potion", "Nether portal", "The Nether", "Nether Fortress",
+      "Bastion Remnant", "Blaze", "Blaze Rod", "Blaze Powder", "Ender Pearl", "Eye of Ender", "Stronghold", "End portal",
+      "Ender Dragon", "End Crystal", "The End", "End City", "Elytra", "Firework Rocket", "Shulker", "Creeper", "Zombie",
+      "Skeleton", "Spider", "Enderman", "Piglin", "Bartering", "Wither", "Wither Skeleton", "Ghast", "Witch", "Phantom",
+      "Drowned", "Slime", "Villager", "Trading", "Iron Golem", "Farmland", "Wheat", "Wheat Seeds", "Sugar Cane", "Paper",
+      "Book", "Leather", "Wool", "Sheep", "Cow", "Chicken", "Pig", "Horse", "Wolf", "Cat", "Armor", "Netherite Ingot",
+      "Ancient Debris", "Beacon", "Hopper", "Piston", "Minecart", "Rail", "Boat", "Map", "Compass", "Experience",
+      "Golden Apple", "Totem of Undying", "Respawn Anchor", "Carved Pumpkin", "Lava", "Water", "Village", "Pillager",
+      "Warden", "Ancient City", "Biome", "Gunpowder", "Cobblestone", "Glass", "Fishing", "Fishing Rod",
+      "Tutorial:Beginner's guide", "Tutorial:The first day/Survival guide", "Tutorial:Mining", "Tutorial:Defeating the Ender Dragon",
+      "Tutorial:Navigating the Nether", "Tutorial:Strongholds"
+    ]
+  },
+  "dst": {
+    "api": "https://dontstarve.wiki.gg/api.php",
+    "base": "https://dontstarve.wiki.gg/wiki/",
+    "license": "CC BY-SA 4.0",
+    "pages": [
+      "Crock Pot", "Science Machine", "Alchemy Engine", "Ice Box", "Deerclops", "Bearger", "Moose/Goose", "Dragonfly",
+      "Antlion", "Klaus", "Bee Queen", "Ancient Guardian", "Toadstool", "Treeguard", "Spider Queen", "Sanity", "Hunger",
+      "Health", "Campfire", "Fire Pit", "Meatballs", "Bacon and Eggs", "Dragonpie", "Pierogi", "Fishsticks", "Honey Ham",
+      "Butter Muffin", "Hound", "Pig", "Pig King", "Bunnyman", "Spider", "Spider Den", "Beefalo", "Koalefant", "MacTusk",
+      "Tallbird", "Krampus", "Naughtiness", "Tentacle", "Shadow Creature", "Thermal Stone", "Winter Hat", "Beefalo Hat",
+      "Log Suit", "Football Helmet", "Spear", "Ham Bat", "Backpack", "Tent", "Straw Roll", "Garland", "Lightning Rod",
+      "Ice Flingomatic", "Eyebrella", "Umbrella", "Straw Hat", "Gold Nugget", "Flint", "Twigs", "Cut Grass", "Log",
+      "Rocks", "Cut Stone", "Boards", "Rope", "Charcoal", "Gears", "Caves", "Ruins", "Wilson", "Willow", "Wolfgang",
+      "Wendy", "WX-78", "Wickerbottom", "Woodie", "Maxwell", "Wigfrid", "Webber", "Warly", "Wormwood", "Winona",
+      "Wortox", "Wurt", "Walter", "Wanda", "Winter", "Summer", "Spring", "Autumn", "Seasons", "Day-Night Cycle", "Trap",
+      "Tooth Trap", "Shovel", "Razor", "Axe", "Pickaxe", "Torch", "Garden Hoe", "Farming", "Bee Box", "Drying Rack",
+      "Mushroom", "Berry Bush", "Berries", "Carrot", "Ice", "Monster Meat", "Pig Skin", "Silk", "Beefalo Wool",
+      "Beefalo Horn", "Food", "Cooking", "Night", "Lightning", "Overheating", "Freezing", "Wetness", "Death",
+      "Life Giving Amulet", "Touch Stone", "Telltale Heart", "Booster Shot", "Healing Salve", "Honey Poultice", "Honey",
+      "Rabbit", "Rabbit Hole", "Meat Effigy", "Chester", "Glommer", "Walrus Camp", "Catcoon", "Bee", "Frog", "Mosquito",
+      "Crafting"
+    ]
+  }
+}

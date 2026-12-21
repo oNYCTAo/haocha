@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "haocha",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "haocha-db" }
+  ],
+  "ai": { "binding": "AI" },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": {
+    "AI_MODELS": "@cf/google/gemma-4-26b-a4b-it,@cf/qwen/qwen3-30b-a3b-fp8,@cf/zai-org/glm-4.7-flash,@cf/meta/llama-3.1-8b-instruct",
+    "DAILY_AI_LIMIT_PER_USER": "40",
+    "DAILY_AI_LIMIT_TOTAL": "600"
+  },
+  "observability": { "enabled": true }
+}

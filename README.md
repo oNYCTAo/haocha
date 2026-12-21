@@ -1,0 +1,53 @@
+# 好查攻略
+
+問一句，AI 幫你從 wiki 找好遊戲攻略。目前收錄 **Minecraft** 和 **饑荒聯機版**。
+
+期末專題作品，作者：1132327 陳賴昊。
+
+## 功能
+
+- **AI 攻略問答**：用中文提問，AI 只根據 wiki 的內容回答，並附上出處連結。AI 額度用完時，會自動改用一般搜尋。
+- **會員**：用暱稱加密碼註冊。第一個註冊的帳號會自動成為管理員。
+- **玩家論壇**：分成攻略分享、求助、心得閒聊、Bug 回報四類，可以回覆和按讚。
+- **Bug 回報**：在 AI 回答下按「回報錯誤」，會自動附上原本的問題和回答。管理員可以更新處理狀態。
+- **收藏、通關路線**：收藏好用的回答，記錄自己的通關進度。
+- **管理後台**：看會員數、待處理 Bug、每天的 AI 使用量，也可以手動匯入 wiki 資料。
+
+## 架構
+
+| 部分 | 用什麼 | 費用 |
+|---|---|---|
+| 網站與後端 | Cloudflare Workers | 免費 |
+| 資料庫 | Cloudflare D1（SQLite，含全文搜尋） | 免費 |
+| AI | Cloudflare Workers AI | 每天免費額度 |
+| wiki 同步 | GitHub Actions，每天自動執行 | 免費 |
+
+AI 回答分兩步：
+1. AI 先把中文問題轉成英文 wiki 的頁面名稱。
+2. 從資料庫找出相關段落，AI 只根據這些段落用繁體中文回答。
+
+## 資料來源與授權
+
+- [Minecraft Wiki](https://minecraft.wiki/)：內容採用 CC BY-NC-SA 3.0，非商業使用、需標示出處。
+- [Don't Starve Wiki](https://dontstarve.wiki.gg/)：內容採用 CC BY-SA 4.0。
+
+App 裡的每個回答都會標出來源頁面。本專題為非商業的學生作品，與 Mojang、Klei 等遊戲公司無關。
+
+## 資料夾
+
+- `src/`：後端程式（Worker）
+- `public/`：App 畫面
+- `public/data/kb/`：wiki 資料（每天自動更新）
+- `scripts/`：抓 wiki 的程式和頁面清單（`pages.json`）
+- `tests/`：自動測試
+
+## 常用指令
+
+```bash
+npm install
+npm run sync-wiki      # 抓 wiki 資料
+npx wrangler dev       # 在本機執行
+node tests/api.test.mjs http://127.0.0.1:8787   # 測試後端
+```
+
+想加新的 wiki 頁面，把頁面名稱加進 `scripts/pages.json`，下次同步時就會抓下來。

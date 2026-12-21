@@ -1,0 +1,17 @@
+{
+  "name": "haocha",
+  "version": "1.0.0",
+  "description": "好查攻略：AI 遊戲攻略問答 App",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "sync-wiki": "node scripts/sync-wiki.mjs",
+    "test": "node tests/clean.test.mjs"
+  },
+  "devDependencies": {
+    "linkedom": "^0.18.15",
+    "wrangler": "^4.176.1"
+  },
+  "private": true,
+  "type": "module"
+}

@@ -1,0 +1,177 @@
+// 用無畫面的瀏覽器，以手機尺寸實際點過每個功能
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+
+const BASE = process.argv[2] || 'http://127.0.0.1:8787';
+const SHOTS = process.argv[3] || '/tmp/shots';
+const run = Date.now().toString(36).slice(-4);
+let passed = 0;
+const errors = [];
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|ERR_FAILED/.test(m.text())) errors.push('console: ' + m.text()); });
+await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+
+async function t(name, fn) {
+  try { await fn(); passed++; console.log('  ✓ ' + name); }
+  catch (e) { console.log('  ✗ ' + name + '\n    ' + e.message.split('\n')[0]); process.exitCode = 1; await shot('FAIL-' + name.slice(0, 10)); }
+}
+const shot = (n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: false }).catch(() => {});
+const noHScroll = async () => {
+  const w = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(w <= 1, `頁面可以左右捲動（多出 ${w}px）`);
+};
+
+await t('首頁打開正常', async () => {
+  await page.goto(BASE + '/#/home');
+  await page.getByText('今天卡在哪裡？').waitFor();
+  await noHScroll();
+  await shot('01-home');
+});
+await t('沒登入時點熱門問題會請你登入', async () => {
+  await page.getByRole('button', { name: /工作台怎麼做/ }).click();
+  await page.getByText('登入後就能問 AI').waitFor();
+});
+await t('註冊會員', async () => {
+  await page.getByRole('link', { name: '登入或註冊' }).click();
+  await page.getByRole('button', { name: '還沒有帳號？註冊' }).click();
+  await page.fill('#authName', '測試' + run);
+  await page.fill('#authPw', 'pass1234');
+  await shot('02-register');
+  await page.getByRole('button', { name: '註冊並登入' }).click();
+  await page.getByText(`測試${run}，今天卡在哪裡？`).waitFor();
+  // 第一個帳號是管理員：先把測試用的 wiki 資料匯入
+  await page.evaluate(async () => {
+    for (let i = 0; i < 20; i++) {
+      const r = await fetch('/api/admin/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => r.json());
+      if (r.done) return;
+    }
+  });
+});
+await t('從首頁問 AI，看到回答、出處、收藏和回報按鈕', async () => {
+  await page.fill('#homeQ', '工作台怎麼做？');
+  await page.locator('#homeQ').press('Enter');
+  await page.locator('.bot .sum').first().waitFor({ timeout: 15000 });
+  const sum = await page.locator('.bot .sum').first().textContent();
+  assert.ok(sum.length > 3);
+  await page.locator('.src a', { hasText: 'Crafting Table' }).first().waitFor();
+  const href = await page.locator('.src a').first().getAttribute('href');
+  assert.match(href, /^https:\/\/minecraft\.wiki\//);
+  await noHScroll();
+  await shot('03-answer');
+});
+await t('收藏回答', async () => {
+  await page.getByRole('button', { name: '☆ 收藏' }).first().click();
+  await page.getByRole('button', { name: '★ 已收藏' }).first().waitFor();
+});
+await t('追問也正常（對話保留）', async () => {
+  await page.fill('#askQ', '那熔爐呢？');
+  await page.locator('#askQ').press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.bot .sum').length >= 2, null, { timeout: 15000 });
+  assert.equal(await page.locator('.me').count(), 2);
+});
+await t('從回答按「回報錯誤」，表單自動帶入問題', async () => {
+  await page.getByRole('button', { name: '⚑ 回報錯誤' }).first().click();
+  await page.getByText('回報 AI 回答的錯誤').waitFor();
+  assert.equal(await page.locator('#postCat').inputValue(), 'bug');
+  assert.match(await page.locator('#postTitle').inputValue(), /工作台/);
+  await page.fill('#postBody', '這個回答少了一個步驟');
+  await shot('04-bug-form');
+  await page.getByRole('button', { name: '發表' }).click();
+  await page.getByText('回報的 AI 回答').waitFor();
+  await page.locator('#bugStatus', { hasText: '待處理' }).waitFor();
+  await shot('05-bug-post');
+});
+await t('第一個註冊的人看得到管理員的狀態選單，改成已修正', async () => {
+  await page.selectOption('#statusSel', 'fixed');
+  await page.locator('#bugStatus', { hasText: '已修正' }).waitFor();
+});
+await t('在論壇發一般文章（內容裡的 HTML 不會被執行）', async () => {
+  await page.goto(BASE + '/#/forum');
+  await page.getByRole('link', { name: '＋ 發文' }).click();
+  await page.selectOption('#postCat', 'guide');
+  assert.equal(await page.locator('#bugType').isVisible(), false);
+  await page.fill('#postTitle', '<img src=x onerror=alert(1)> 新手攻略');
+  await page.fill('#postBody', '第一天先砍樹！');
+  await page.getByRole('button', { name: '發表' }).click();
+  await page.getByRole('heading', { name: /新手攻略/ }).waitFor();
+  assert.equal(await page.locator('.card img').count(), 0, '標題被當成 HTML 了');
+});
+await t('回覆與按讚', async () => {
+  await page.fill('#replyBody', '感謝分享');
+  await page.getByRole('button', { name: '送出回覆' }).click();
+  await page.getByText('回覆（1）').waitFor();
+  await page.getByRole('button', { name: '👍 0' }).click();
+  await page.getByRole('button', { name: '👍 1' }).waitFor();
+  await shot('06-post');
+});
+await t('論壇分類篩選', async () => {
+  await page.goto(BASE + '/#/forum');
+  await page.getByRole('button', { name: 'Bug 回報' }).click();
+  await page.locator('.chip[aria-pressed="true"]', { hasText: 'Bug 回報' }).waitFor();
+  await page.locator('.post .tag.bug').first().waitFor();
+  assert.equal(await page.locator('.post .tag:not(.bug)').count(), 0);
+  await noHScroll();
+  await shot('07-forum');
+});
+await t('切換到饑荒聯機版', async () => {
+  await page.locator('#gameBtn').click();
+  await page.getByRole('button', { name: /饑荒聯機版/ }).click();
+  await page.locator('#gameName', { hasText: '饑荒聯機版' }).waitFor();
+  await page.getByRole('heading', { name: '饑荒聯機版 論壇' }).waitFor();
+});
+await t('通關路線：打勾後進度條增加，重新整理還在', async () => {
+  await page.goto(BASE + '/#/route');
+  await page.getByText('0 / 9').waitFor();
+  await page.getByRole('button', { name: '標記完成' }).first().click();
+  await page.getByText('1 / 9').waitFor();
+  await page.reload();
+  await page.getByText('1 / 9').waitFor();
+  await shot('08-route');
+});
+await t('路線上的「問 AI」會帶到問答', async () => {
+  await page.getByRole('button', { name: /問 AI：烹飪鍋/ }).click();
+  await page.getByRole('heading', { name: '饑荒聯機版 攻略問答' }).waitFor();
+  await page.locator('.me', { hasText: '烹飪鍋怎麼做？' }).waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('.bot .sum').length >= 1, null, { timeout: 15000 });
+});
+await t('我的：收藏列表和自己的文章', async () => {
+  await page.goto(BASE + '/#/me');
+  await page.getByText('工作台怎麼做？').first().waitFor();
+  await shot('09-me');
+});
+await t('管理後台與 wiki 匯入', async () => {
+  await page.getByRole('link', { name: '管理後台' }).click();
+  await page.getByRole('heading', { name: '管理後台' }).waitFor();
+  await page.getByRole('button', { name: '立即匯入 wiki 資料' }).click();
+  await page.getByText(/匯入完成|wiki 資料檔/).waitFor({ timeout: 20000 });
+  await shot('10-admin');
+});
+await t('登出', async () => {
+  await page.goto(BASE + '/#/me');
+  await page.getByRole('button', { name: '登出' }).click();
+  await page.getByRole('heading', { name: '登入' }).waitFor();
+});
+await t('深色模式下也看得清楚（截圖）', async () => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(BASE + '/#/home');
+  await page.getByText('今天卡在哪裡？').waitFor();
+  await shot('11-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+});
+await t('電腦寬度也正常', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(BASE + '/#/forum');
+  await page.getByRole('link', { name: '＋ 發文' }).waitFor();
+  await noHScroll();
+  await shot('12-desktop');
+});
+await t('沒有 JavaScript 錯誤', async () => {
+  assert.deepEqual(errors, [], errors.join('\n'));
+});
+
+await browser.close();
+console.log(`\n通過 ${passed} 項` + (process.exitCode ? '，有失敗項目' : '，全部通過'));

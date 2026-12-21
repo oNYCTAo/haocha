@@ -1,0 +1,137 @@
+import { ensureSchema } from './schema.js';
+import { HttpError, GAMES, json, int, now, oneOf, readJson, str } from './util.js';
+import { currentUser, login, logout, register, requireAdmin, requireUser } from './auth.js';
+import { ask } from './ai.js';
+import { importStep, kbStatus, searchKb, glossaryHits } from './kb.js';
+import * as forum from './forum.js';
+import { STAGES } from './routes.js';
+
+async function handleApi(request, env, ctx) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '');
+  const method = request.method;
+  await ensureSchema(env.DB);
+
+  // 只接受同網站送出的修改請求（防止別的網站冒用登入狀態）
+  if (method !== 'GET') {
+    const origin = request.headers.get('origin');
+    if (origin && origin !== url.origin) throw new HttpError(403, '來源不正確');
+  }
+
+  const user = await currentUser(env, request);
+  const body = method === 'POST' || method === 'PUT' ? await readJson(request) : {};
+  let m;
+
+  // --- 會員 ---
+  if (path === '/api/me' && method === 'GET') return json({ user });
+  if (path === '/api/register' && method === 'POST') return register(env, request, body);
+  if (path === '/api/login' && method === 'POST') return login(env, request, body);
+  if (path === '/api/logout' && method === 'POST') return logout(env, request);
+
+  // --- AI 問答 ---
+  if (path === '/api/ask' && method === 'POST') {
+    requireUser(user);
+    return json(await ask(env, user, body));
+  }
+  if (path === '/api/search' && method === 'GET') {
+    const game = oneOf(url.searchParams.get('game') || 'mc', GAMES, '遊戲');
+    const q = str(url.searchParams.get('q'), { min: 1, max: 100, name: '關鍵字' });
+    const results = await searchKb(env, game, { pages: glossaryHits(game, q), keywords: [q] }, 8);
+    return json({ results: results.map((r) => ({ ...r, body: r.body.slice(0, 400) })) });
+  }
+
+  // --- 收藏 ---
+  if (path === '/api/favorites' && method === 'GET') {
+    requireUser(user);
+    const r = await env.DB.prepare(`SELECT id, game, question, answer, sources, created_at FROM favorites WHERE user_id=? ORDER BY id DESC LIMIT 200`).bind(user.id).all();
+    return json({ items: r.results.map((x) => ({ ...x, sources: safeParse(x.sources, []) })) });
+  }
+  if (path === '/api/favorites' && method === 'POST') {
+    requireUser(user);
+    const game = oneOf(body.game, GAMES, '遊戲');
+    const question = str(body.question, { min: 1, max: 300, name: '問題' });
+    const answer = str(body.answer, { min: 1, max: 4000, name: '回答' });
+    const sources = JSON.stringify(Array.isArray(body.sources) ? body.sources.slice(0, 6) : []).slice(0, 4000);
+    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM favorites WHERE user_id=?`).bind(user.id).first();
+    if (n.n >= 200) throw new HttpError(400, '收藏最多 200 筆');
+    const r = await env.DB.prepare(`INSERT INTO favorites(user_id,game,question,answer,sources,created_at) VALUES(?,?,?,?,?,?)`)
+      .bind(user.id, game, question, answer, sources, now()).run();
+    return json({ id: r.meta.last_row_id });
+  }
+  if ((m = path.match(/^\/api\/favorites\/(\d+)$/)) && method === 'DELETE') {
+    requireUser(user);
+    await env.DB.prepare(`DELETE FROM favorites WHERE id=? AND user_id=?`).bind(int(m[1]), user.id).run();
+    return json({ ok: true });
+  }
+
+  // --- 通關進度 ---
+  if (path === '/api/progress' && method === 'GET') {
+    const game = oneOf(url.searchParams.get('game') || 'mc', GAMES, '遊戲');
+    let done = [];
+    if (user) {
+      const r = await env.DB.prepare(`SELECT stage FROM progress WHERE user_id=? AND game=?`).bind(user.id, game).all();
+      done = r.results.map((x) => x.stage);
+    }
+    return json({ stages: STAGES[game], done });
+  }
+  if (path === '/api/progress' && method === 'POST') {
+    requireUser(user);
+    const game = oneOf(body.game, GAMES, '遊戲');
+    const stage = String(body.stage || '');
+    if (!STAGES[game].some((s) => s.id === stage)) throw new HttpError(400, '階段不正確');
+    if (body.done) await env.DB.prepare(`INSERT OR IGNORE INTO progress(user_id,game,stage) VALUES(?,?,?)`).bind(user.id, game, stage).run();
+    else await env.DB.prepare(`DELETE FROM progress WHERE user_id=? AND game=? AND stage=?`).bind(user.id, game, stage).run();
+    return json({ ok: true });
+  }
+
+  // --- 論壇 ---
+  if (path === '/api/posts' && method === 'GET') return json(await forum.listPosts(env, user, url.searchParams));
+  if (path === '/api/posts' && method === 'POST') return json(await forum.createPost(env, requireUser(user), body));
+  if ((m = path.match(/^\/api\/posts\/(\d+)$/))) {
+    if (method === 'GET') return json(await forum.getPost(env, user, m[1]));
+    if (method === 'DELETE') return json(await forum.deletePost(env, requireUser(user), m[1]));
+  }
+  if ((m = path.match(/^\/api\/posts\/(\d+)\/replies$/)) && method === 'POST') return json(await forum.addReply(env, requireUser(user), m[1], body));
+  if ((m = path.match(/^\/api\/posts\/(\d+)\/like$/)) && method === 'POST') return json(await forum.toggleLike(env, requireUser(user), m[1]));
+  if ((m = path.match(/^\/api\/posts\/(\d+)\/status$/)) && method === 'POST') { requireAdmin(user); return json(await forum.setBugStatus(env, m[1], body)); }
+  if ((m = path.match(/^\/api\/replies\/(\d+)$/)) && method === 'DELETE') return json(await forum.deleteReply(env, requireUser(user), m[1]));
+
+  // --- 管理 ---
+  if (path === '/api/admin' && method === 'GET') {
+    requireAdmin(user);
+    return json({ ...(await forum.adminOverview(env)), kb: await kbStatus(env) });
+  }
+  if (path === '/api/admin/import' && method === 'POST') {
+    requireAdmin(user);
+    return json(await importStep(env, url.origin));
+  }
+  if (path === '/api/status' && method === 'GET') return json({ kb: await kbStatus(env) });
+
+  throw new HttpError(404, '找不到這個功能');
+}
+
+const safeParse = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/')) {
+      try {
+        return await handleApi(request, env, ctx);
+      } catch (e) {
+        if (e instanceof HttpError) return json({ error: e.message }, e.status);
+        console.error(e && e.stack || e);
+        return json({ error: '伺服器出了點問題，請稍後再試' }, 500);
+      }
+    }
+    return env.ASSETS.fetch(request);
+  },
+
+  // 每 5 分鐘自動檢查有沒有新的 wiki 資料要匯入
+  async scheduled(event, env, ctx) {
+    await ensureSchema(env.DB);
+    const origin = env.SITE_ORIGIN || 'https://haocha.local';
+    await importStep(env, origin); // 免費方案每次呼叫的資料庫次數有限，一次做一小步
+
+  },
+};
