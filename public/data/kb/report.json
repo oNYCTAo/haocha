@@ -1,11 +1,11 @@
 {
- "started": "2026-12-21T17:05:24.598Z",
+ "started": "2026-12-21T17:46:20.932Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 0,
-    "kept": 240,
+    "fetched": 1,
+    "kept": 239,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -43,7 +43,7 @@
      "Bee Keeper Hat",
      "Tomaroot"
     ],
-    "license": "Creative Commons Attribution-ShareAlike 4.0 License"
+    "license": "CC BY-SA 4.0"
    },
    "official": {
     "pages": 10,
@@ -61,32 +61,26 @@
     ]
    },
    "zh": {
-    "pages": 42,
-    "fetched": 0,
+    "pages": 131,
+    "fetched": 89,
     "kept": 42,
     "failed": [
-     "蚁狮",
-     "克劳斯",
-     "鱼排",
+     "鹿鵝",
+     "蜂后",
+     "血量",
      "豬人/正常",
-     "绳索",
-     "沃尔夫冈",
-     "温蒂",
-     "薇诺娜",
-     "沃尔特",
-     "季节",
-     "唤月法杖",
-     "寒冰护符",
-     "火药",
-     "蘑菇灯",
-     "肥料包",
-     "火鸡大餐",
-     "阿比盖尔"
+     "暖石",
+     "雪球機",
+     "園藝鋤",
+     "種田",
+     "雷",
+     "復活",
+     "肥料包"
     ],
-    "license": "知识共享署名-相同方式共享 4.0 许可协议"
+    "license": "CC BY-SA 4.0"
    }
   }
  },
- "finished": "2026-12-21T17:05:47.976Z",
- "version": "75b15990a2c3"
+ "finished": "2026-12-21T17:49:52.138Z",
+ "version": "ae21651ec10e"
 }

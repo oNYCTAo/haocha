@@ -1,6 +1,6 @@
 {
- "version": "75b15990a2c3",
- "generated": "2026-12-21T16:47:13.718Z",
+ "version": "ae21651ec10e",
+ "generated": "2026-12-21T17:46:20.932Z",
  "files": [
   {
    "name": "mc-en-01.json",
@@ -204,7 +204,31 @@
    "name": "dst-zh-02.json",
    "game": "dst",
    "src": "zh",
-   "pages": 17
+   "pages": 25
+  },
+  {
+   "name": "dst-zh-03.json",
+   "game": "dst",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "dst-zh-04.json",
+   "game": "dst",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "dst-zh-05.json",
+   "game": "dst",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "dst-zh-06.json",
+   "game": "dst",
+   "src": "zh",
+   "pages": 6
   }
  ],
  "sources": {
@@ -234,7 +258,7 @@
    {
     "name": "饑荒中文 Wiki",
     "wiki": "https://dontstarve.wiki.gg/zh/wiki/",
-    "license": ""
+    "license": "CC BY-SA 4.0"
    },
    {
     "name": "饑荒聯機版官方更新公告（Steam）",
