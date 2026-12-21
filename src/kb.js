@@ -3,6 +3,21 @@ import { GLOSSARY } from './glossary.js';
 
 const ROWS_PER_INSERT = 14; // 7 欄 × 14 列 = 98 個參數（D1 上限 100）
 const STATEMENT_BUDGET = 40; // 每次呼叫最多送出的 SQL 數（免費方案有上限）
+const DAILY_CHUNK_BUDGET = 12000; // 每天最多匯入的段落數，留額度給論壇和會員（免費方案每天寫入有上限）
+
+// 存進資料庫的版本字串，用來分辨來源：英文 = 數字、中文 = zh:數字、官方 = official:…
+function storedRevid(p) {
+  if (p.src === 'zh') return 'zh:' + p.revid;
+  return String(p.revid);
+}
+
+export function sourceKind(revid) {
+  const r = String(revid || '');
+  if (r === 'community') return 'community';
+  if (r.startsWith('zh:')) return 'zh';
+  if (r.startsWith('official:')) return 'official';
+  return 'en';
+}
 
 async function getMeta(db, key) {
   const r = await db.prepare(`SELECT value FROM meta WHERE key=?`).bind(key).first();
@@ -30,7 +45,13 @@ export async function importStep(env, origin) {
   let cur = JSON.parse((await getMeta(db, 'kb_cursor')) || 'null');
   if (!cur || cur.version !== manifest.version) cur = { version: manifest.version, file: 0, page: 0, changed: 0, skipped: 0 };
 
-  let budget = STATEMENT_BUDGET - 4; // 保留給讀取 meta 和寫入進度
+  const day = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  const usedToday = Number(await getMeta(db, 'kb_chunks:' + day)) || 0;
+  if (usedToday >= DAILY_CHUNK_BUDGET) {
+    return { done: false, paused: true, version: manifest.version, message: '今天的匯入額度用完了，明天會自動繼續（避免影響論壇和會員功能）', progress: { file: cur ? cur.file : 0, files: manifest.files.length } };
+  }
+  let chunksNow = 0;
+  let budget = STATEMENT_BUDGET - 5; // 保留給讀取 meta 和寫入進度
   while (cur.file < manifest.files.length && budget > 0) {
     const f = manifest.files[cur.file];
     const data = await loadAsset(env, origin, `/data/kb/${f.name}`);
@@ -38,38 +59,44 @@ export async function importStep(env, origin) {
     const pages = data.pages;
     // 一次讀出這個遊戲每頁目前的版本，沒變的就跳過
     const known = new Map();
-    const rows = await db.prepare(`SELECT page, revid FROM kb_pages WHERE game=?`).bind(data.game).all();
-    for (const r of rows.results) known.set(r.page, r.revid);
+    const rows = await db.prepare(`SELECT page, revid FROM kb_pages WHERE game=? AND page LIKE 'http%'`).bind(data.game).all();
+    for (const r of rows.results) known.set(r.page, String(r.revid));
     budget -= 1;
 
     while (cur.page < pages.length) {
       const p = pages[cur.page];
-      if (known.get(p.page) === p.revid) { cur.page++; cur.skipped++; continue; }
+      const rev = storedRevid(p);
+      if (known.get(p.url) === rev) { cur.page++; cur.skipped++; continue; }
       const chunks = (p.chunks || []).filter((c) => c && c.body);
       const need = 2 + Math.ceil(chunks.length / ROWS_PER_INSERT);
       if (need > budget) break;
-      const stmts = [db.prepare(`DELETE FROM kb WHERE game=? AND page=?`).bind(data.game, p.page)];
+      const stmts = [db.prepare(`DELETE FROM kb WHERE game=? AND url=?`).bind(data.game, p.url)];
       for (let i = 0; i < chunks.length; i += ROWS_PER_INSERT) {
         const part = chunks.slice(i, i + ROWS_PER_INSERT);
         const sql = `INSERT INTO kb(game,page,heading,body,url,revid,fetched) VALUES ` +
           part.map(() => '(?,?,?,?,?,?,?)').join(',');
         const args = [];
-        for (const c of part) args.push(data.game, p.page, c.heading || '', c.body, p.url, String(p.revid), p.fetched || '');
+        for (const c of part) {
+          const heading = p.src === 'zh' ? (p.title || '') + (c.heading ? ' › ' + c.heading : '') : (c.heading || '');
+          args.push(data.game, p.page, heading, c.body, p.url, rev, p.fetched || '');
+        }
         stmts.push(db.prepare(sql).bind(...args));
       }
       stmts.push(db.prepare(
         `INSERT OR REPLACE INTO kb_pages(game,page,revid,fetched,chunks) VALUES(?,?,?,?,?)`
-      ).bind(data.game, p.page, p.revid, p.fetched || '', chunks.length));
+      ).bind(data.game, p.url, rev, p.fetched || '', chunks.length));
       await db.batch(stmts);
       budget -= stmts.length;
+      chunksNow += chunks.length;
       cur.page++; cur.changed++;
     }
     if (cur.page >= pages.length) { cur.file++; cur.page = 0; } else break;
   }
 
   const done = cur.file >= manifest.files.length;
-  const writes = [setMeta(db, 'kb_cursor', JSON.stringify(cur))];
+  const writes = [setMeta(db, 'kb_cursor', JSON.stringify(cur)), setMeta(db, 'kb_chunks:' + day, String(usedToday + chunksNow))];
   if (done) {
+    writes.push(db.prepare(`DELETE FROM kb_pages WHERE page NOT LIKE 'http%'`));
     writes.push(setMeta(db, 'kb_version', manifest.version));
     writes.push(setMeta(db, 'kb_generated', manifest.generated || ''));
   }
@@ -82,7 +109,7 @@ export async function importStep(env, origin) {
 
 export async function kbStatus(env) {
   const db = env.DB;
-  const rows = await db.prepare(`SELECT game, COUNT(*) AS pages, SUM(chunks) AS chunks, MAX(fetched) AS fetched FROM kb_pages GROUP BY game`).all();
+  const rows = await db.prepare(`SELECT game, COUNT(*) AS pages, SUM(chunks) AS chunks, MAX(fetched) AS fetched FROM kb_pages WHERE page LIKE 'http%' GROUP BY game`).all();
   return {
     version: await getMeta(db, 'kb_version'),
     generated: await getMeta(db, 'kb_generated'),
@@ -114,7 +141,7 @@ function ftsTerm(s) {
   return '"' + words.slice(0, 6).join(' ') + '"';
 }
 
-export async function searchKb(env, game, { pages = [], keywords = [] }, limit = 6) {
+export async function searchKb(env, game, { pages = [], keywords = [] }, limit = 7) {
   const db = env.DB;
   const seen = new Set();
   const results = [];
@@ -130,10 +157,12 @@ export async function searchKb(env, game, { pages = [], keywords = [] }, limit =
     const t = ftsTerm(p);
     if (!t) continue;
     const r = await db.prepare(
-      `SELECT page, heading, body, url, revid, fetched FROM kb WHERE kb MATCH ? AND game=? ORDER BY rowid LIMIT 40`
+      `SELECT page, heading, body, url, revid, fetched FROM kb WHERE kb MATCH ? AND game=? ORDER BY rowid LIMIT 80`
     ).bind(`page:${t}`, game).all();
+    if (results.length >= 8) break;
     const exact = r.results.filter((x) => x.page.toLowerCase() === String(p).toLowerCase());
-    for (const x of exact.slice(0, 3)) add(x);
+    for (const x of exact.filter((y) => sourceKind(y.revid) === 'en').slice(0, 2)) add(x);
+    for (const x of exact.filter((y) => sourceKind(y.revid) === 'zh').slice(0, 2)) add(x);
   }
 
   // 2. 全文搜尋（標題權重比較高）

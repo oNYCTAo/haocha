@@ -1,4 +1,5 @@
-// 從 Minecraft wiki 和饑荒 wiki 抓攻略頁面，整理成 public/data/kb/ 底下的資料檔。
+// 從各個攻略來源抓資料，整理成 public/data/kb/ 底下的資料檔。
+// 來源：英文 wiki、中文 wiki、官方更新公告。
 // 在 GitHub Actions 每天自動執行；只有內容有更新的頁面才會重新抓。
 // 用法：node scripts/sync-wiki.mjs [--only mc|dst] [--limit 5]
 import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
@@ -8,28 +9,40 @@ import { htmlToChunks, CLEAN_VERSION } from './clean.mjs';
 
 const OUT = new URL('../public/data/kb/', import.meta.url);
 const CONFIG = JSON.parse(await readFile(new URL('./pages.json', import.meta.url), 'utf8'));
-const UA = process.env.WIKI_USER_AGENT || 'HaochaGuideStudentProject/1.0 (school project; uses MediaWiki API)';
+const UA = process.env.WIKI_USER_AGENT || 'HaochaGuideStudentProject/1.0 (school project; https://github.com/oNYCTAo/haocha)';
 const PAGES_PER_FILE = 25;
 const DELAY_MS = 800;
+const ZH_MAX_CHUNKS = 15;
 
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 const limit = args.includes('--limit') ? Number(args[args.indexOf('--limit') + 1]) : Infinity;
+const report = { started: new Date().toISOString(), games: {} };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const today = () => new Date().toISOString().slice(0, 10);
+const wikiUrl = (base, title) => base + encodeURIComponent(title.replace(/ /g, '_')).replace(/%2F/g, '/').replace(/%3A/g, ':');
 
-async function api(base, params, tries = 3) {
-  const url = base + '?' + new URLSearchParams({ format: 'json', formatversion: '2', maxlag: '5', ...params });
+async function getJson(url, tries = 3) {
+  let last;
   for (let i = 0; i < tries; i++) {
-    const res = await fetch(url, { headers: { 'user-agent': UA, 'accept-encoding': 'gzip' } });
-    if (res.ok) {
-      const j = await res.json();
-      if (j.error && j.error.code === 'maxlag') { await sleep(5000); continue; }
-      return j;
-    }
+    try {
+      const res = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' } });
+      if (res.ok) return await res.json();
+      last = new Error(`HTTP ${res.status}`);
+    } catch (e) { last = e; }
     await sleep(2000 * (i + 1));
   }
-  throw new Error(`wiki API 失敗：${url}`);
+  throw new Error(`讀取失敗：${url}（${last && last.message}）`);
+}
+
+async function api(base, params) {
+  for (let i = 0; i < 3; i++) {
+    const j = await getJson(base + '?' + new URLSearchParams({ format: 'json', formatversion: '2', maxlag: '5', ...params }));
+    if (j.error && j.error.code === 'maxlag') { await sleep(5000); continue; }
+    return j;
+  }
+  throw new Error('wiki 太忙了');
 }
 
 async function loadPrevious(game) {
@@ -38,18 +51,27 @@ async function loadPrevious(game) {
     for (const f of await readdir(OUT)) {
       if (!f.startsWith(game + '-') || !f.endsWith('.json')) continue;
       const data = JSON.parse(await readFile(new URL(f, OUT), 'utf8'));
-      for (const p of data.pages || []) prev.set(p.page, p);
+      for (const p of data.pages || []) prev.set(p.url, p);
     }
   } catch { /* 第一次執行 */ }
   return prev;
 }
 
-// 一次查 50 頁的最新版本編號（順便處理重新導向）
-async function currentRevisions(cfg, titles) {
+async function licenseOf(base) {
+  try {
+    const j = await api(base, { action: 'query', meta: 'siteinfo', siprop: 'rightsinfo' });
+    return (j.query.rightsinfo && j.query.rightsinfo.text) || '';
+  } catch { return ''; }
+}
+
+// 一次查 50 頁的最新版本（順便處理重新導向）；withZh 時也查中文版頁面名稱
+async function currentRevisions(base, titles, withZh) {
   const out = new Map();
   for (let i = 0; i < titles.length; i += 50) {
     const batch = titles.slice(i, i + 50);
-    const j = await api(cfg.api, { action: 'query', prop: 'revisions', rvprop: 'ids', redirects: '1', titles: batch.join('|') });
+    const params = { action: 'query', prop: 'revisions', rvprop: 'ids', redirects: '1', titles: batch.join('|') };
+    if (withZh) { params.prop = 'revisions|langlinks'; params.lllang = 'zh'; params.lllimit = 'max'; }
+    const j = await api(base, params);
     const redirect = new Map();
     for (const r of [...(j.query.normalized || []), ...(j.query.redirects || [])]) redirect.set(r.from, r.to);
     const byTitle = new Map((j.query.pages || []).map((p) => [p.title, p]));
@@ -58,63 +80,159 @@ async function currentRevisions(cfg, titles) {
       for (let k = 0; k < 3 && redirect.has(real); k++) real = redirect.get(real);
       const p = byTitle.get(real);
       if (!p || p.missing || !p.revisions) { out.set(t, null); continue; }
-      out.set(t, { title: p.title, revid: p.revisions[0].revid });
+      const zh = (p.langlinks || []).find((l) => l.lang === 'zh');
+      out.set(t, { title: p.title, revid: p.revisions[0].revid, zh: zh ? zh.title : null });
     }
     await sleep(DELAY_MS);
   }
   return out;
 }
 
-async function fetchPage(cfg, title) {
-  const j = await api(cfg.api, { action: 'parse', page: title, prop: 'text|revid', disabletoc: '1', redirects: '1' });
+async function fetchPage(base, title, extra = {}) {
+  const j = await api(base, { action: 'parse', page: title, prop: 'text|revid', disabletoc: '1', redirects: '1', ...extra });
   if (!j.parse) return null;
   const { document } = parseHTML(`<!doctype html><html><body>${j.parse.text}</body></html>`);
   const root = document.querySelector('.mw-parser-output') || document.body;
-  const chunks = htmlToChunks(root);
-  return { page: j.parse.title, revid: j.parse.revid, chunks };
+  return { title: j.parse.title, revid: j.parse.revid, chunks: htmlToChunks(root) };
 }
 
-async function syncGame(game) {
-  const cfg = CONFIG[game];
-  const prev = await loadPrevious(game);
+// ---------- 英文 wiki（主要來源） ----------
+async function syncWiki(game, cfg, prev, rep) {
   const titles = [...new Set(cfg.pages)].slice(0, limit);
-  console.log(`\n[${game}] 檢查 ${titles.length} 頁的版本…`);
-  const revs = await currentRevisions(cfg, titles);
+  console.log(`\n[${game}] 英文 wiki：檢查 ${titles.length} 頁…`);
+  const revs = await currentRevisions(cfg.api, titles, !!cfg.zh);
+  const license = (await licenseOf(cfg.api)) || cfg.license;
   const pages = [];
   const seen = new Set();
-  let fetched = 0, kept = 0, missing = [];
+  const zhList = [];
+  let fetched = 0, kept = 0;
+  const missing = [];
   for (const t of titles) {
     const rv = revs.get(t);
     if (!rv) { missing.push(t); continue; }
     if (seen.has(rv.title)) continue;
     seen.add(rv.title);
-    const old = prev.get(rv.title);
+    if (rv.zh) zhList.push({ page: rv.title, zh: rv.zh });
+    const url = wikiUrl(cfg.base, rv.title);
+    const old = prev.get(url);
     if (old && old.revid === rv.revid && old.cv === CLEAN_VERSION && old.chunks && old.chunks.length) { pages.push(old); kept++; continue; }
     try {
-      const p = await fetchPage(cfg, rv.title);
+      const p = await fetchPage(cfg.api, rv.title);
       await sleep(DELAY_MS);
       if (!p || !p.chunks.length) { missing.push(t + '（沒有內容）'); continue; }
-      pages.push({
-        page: p.page,
-        url: cfg.base + encodeURIComponent(p.page.replace(/ /g, '_')).replace(/%2F/g, '/').replace(/%3A/g, ':'),
-        revid: p.revid,
-        fetched: new Date().toISOString().slice(0, 10),
-        license: cfg.license,
-        cv: CLEAN_VERSION,
-        chunks: p.chunks,
-      });
+      pages.push({ page: p.title, title: p.title, src: 'en', source: cfg.name, url, revid: p.revid, fetched: today(), license, cv: CLEAN_VERSION, chunks: p.chunks });
       fetched++;
-      console.log(`  ✓ ${p.page}（${p.chunks.length} 段）`);
     } catch (e) {
       console.log(`  ✗ ${t}：${e.message}`);
-      if (old) pages.push(old); // 抓失敗就先保留舊資料
+      if (old) pages.push(old);
     }
   }
-  console.log(`[${game}] 新抓 ${fetched} 頁，沿用 ${kept} 頁，找不到 ${missing.length} 頁`);
-  if (missing.length) console.log('  找不到：' + missing.join('、'));
+  console.log(`[${game}] 英文：新抓 ${fetched}，沿用 ${kept}，找不到 ${missing.length}`);
+  rep.en = { pages: pages.length, fetched, kept, missing, license };
+  return { pages, zhList };
+}
+
+// ---------- 中文 wiki（用英文頁面的「其他語言」連結找到對應頁面） ----------
+async function syncZh(game, cfg, zhList, prev, rep) {
+  const zh = cfg.zh;
+  console.log(`\n[${game}] 中文 wiki：${zhList.length} 頁有中文版`);
+  const license = (await licenseOf(zh.api)) || zh.license || '';
+  // 中文頁面的版本
+  const revs = await currentRevisions(zh.api, zhList.map((x) => x.zh), false);
+  const pages = [];
+  let fetched = 0, kept = 0;
+  const failed = [];
+  for (const { page, zh: zt } of zhList) {
+    const rv = revs.get(zt);
+    if (!rv) { failed.push(zt); continue; }
+    const url = wikiUrl(zh.base, rv.title);
+    const old = prev.get(url);
+    if (old && old.revid === rv.revid && old.cv === CLEAN_VERSION && old.chunks && old.chunks.length) { pages.push(old); kept++; continue; }
+    try {
+      const p = await fetchPage(zh.api, rv.title, zh.variant ? { variant: zh.variant } : {});
+      await sleep(DELAY_MS);
+      if (!p || !p.chunks.length) { failed.push(zt + '（沒有內容）'); continue; }
+      pages.push({ page, title: p.title, src: 'zh', source: zh.name, url, revid: p.revid, fetched: today(), license, cv: CLEAN_VERSION, chunks: p.chunks.slice(0, ZH_MAX_CHUNKS) });
+      fetched++;
+    } catch (e) {
+      failed.push(`${zt}：${e.message}`);
+      if (old) pages.push(old);
+    }
+  }
+  console.log(`[${game}] 中文：新抓 ${fetched}，沿用 ${kept}，失敗 ${failed.length}`);
+  rep.zh = { pages: pages.length, fetched, kept, failed: failed.slice(0, 30), license };
   return pages;
 }
 
+// ---------- 官方更新公告 ----------
+function htmlToText(html) {
+  const { document } = parseHTML(`<!doctype html><html><body><div class="mw-parser-output">${html}</div></body></html>`);
+  return htmlToChunks(document.querySelector('.mw-parser-output'));
+}
+
+function bbcodeToText(s) {
+  return String(s)
+    .replace(/\[\*\]/g, '\n- ')
+    .replace(/\[h\d\]([\s\S]*?)\[\/h\d\]/g, '\n$1\n')
+    .replace(/\[url=[^\]]*\]([\s\S]*?)\[\/url\]/g, '$1')
+    .replace(/\[img\][\s\S]*?\[\/img\]/g, '')
+    .replace(/\[\/?[a-z]+[^\]]*\]/gi, '')
+    .replace(/\{STEAM_CLAN_IMAGE\}\S*/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function splitText(text, heading) {
+  const out = [];
+  let rest = text.trim();
+  while (rest.length > 20 && out.length < 6) {
+    let cut = rest.length > 1400 ? rest.lastIndexOf('\n', 1400) : rest.length;
+    if (cut < 600) cut = Math.min(1400, rest.length);
+    out.push({ heading, body: rest.slice(0, cut).trim() });
+    rest = rest.slice(cut);
+  }
+  return out;
+}
+
+async function syncOfficial(game, cfg, rep) {
+  const o = cfg.official;
+  const pages = [];
+  try {
+    if (o.type === 'mojang') {
+      const j = await getJson(o.url);
+      const entries = (j.entries || []).filter((e) => !o.releasesOnly || e.type === 'release').slice(0, o.count);
+      for (const e of entries) {
+        let body = e.body;
+        if (!body && e.contentPath && o.contentBase) body = (await getJson(o.contentBase + e.contentPath)).body;
+        if (!body) continue;
+        const chunks = htmlToText(body).slice(0, 6).map((c) => ({ heading: (e.title || e.version) + (c.heading ? ' › ' + c.heading : ''), body: c.body }));
+        if (!chunks.length) continue;
+        pages.push({ page: 'Official update ' + (e.version || e.title), title: e.title || e.version, src: 'official', source: o.name,
+          url: o.link || o.url, revid: 'official:' + (e.id || e.version), fetched: today(), license: '官方公告（只摘錄重點）', cv: CLEAN_VERSION, chunks });
+        await sleep(300);
+      }
+    } else if (o.type === 'steam') {
+      const j = await getJson(`https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=${o.appid}&count=${o.fetch || 30}&maxlength=0&format=json&feeds=steam_community_announcements`);
+      const items = (j.appnews && j.appnews.newsitems || []).filter((n) => /update|hotfix|patch|更新/i.test(n.title)).slice(0, o.count);
+      for (const n of items) {
+        const text = bbcodeToText(n.contents);
+        const date = new Date(n.date * 1000).toISOString().slice(0, 10);
+        const chunks = splitText(text, `${n.title}（${date}）`);
+        if (!chunks.length) continue;
+        pages.push({ page: 'Official update ' + n.gid, title: n.title, src: 'official', source: o.name,
+          url: /^https:\/\//.test(n.url) ? n.url : `https://store.steampowered.com/news/app/${o.appid}`, revid: 'official:' + n.gid, fetched: date, license: '官方公告（只摘錄重點）', cv: CLEAN_VERSION, chunks });
+      }
+    }
+    rep.official = { pages: pages.length, titles: pages.map((p) => p.title) };
+  } catch (e) {
+    console.log(`  ✗ 官方公告：${e.message}`);
+    rep.official = { error: e.message };
+  }
+  console.log(`[${game}] 官方公告：${pages.length} 篇`);
+  return pages;
+}
+
+// ---------- 主程式 ----------
 await mkdir(OUT, { recursive: true });
 const games = only ? [only] : Object.keys(CONFIG);
 const manifest = { version: '', generated: new Date().toISOString(), files: [], sources: {} };
@@ -122,31 +240,45 @@ let oldManifest = null;
 try { oldManifest = JSON.parse(await readFile(new URL('manifest.json', OUT), 'utf8')); } catch { /* 沒有舊的 */ }
 
 const written = new Set();
+const groups = { en: [], official: [], zh: [] }; // 匯入順序：英文 → 官方 → 中文
 for (const game of Object.keys(CONFIG)) {
-  manifest.sources[game] = { wiki: CONFIG[game].base, license: CONFIG[game].license };
+  const cfg = CONFIG[game];
+  manifest.sources[game] = [{ name: cfg.name, wiki: cfg.base, license: cfg.license }];
+  if (cfg.zh) manifest.sources[game].push({ name: cfg.zh.name, wiki: cfg.zh.base, license: cfg.zh.license || '' });
+  if (cfg.official) manifest.sources[game].push({ name: cfg.official.name, wiki: cfg.official.link || '', license: '官方公告' });
   if (!games.includes(game)) {
-    // 沒有更新的遊戲，沿用舊檔案
-    for (const f of (oldManifest?.files || []).filter((x) => x.game === game)) { manifest.files.push(f); written.add(f.name); }
+    for (const f of (oldManifest?.files || []).filter((x) => x.game === game)) { groups[f.src || 'en'].push(f); written.add(f.name); }
     continue;
   }
-  const pages = await syncGame(game);
-  pages.sort((a, b) => a.page.localeCompare(b.page));
-  for (let i = 0; i < pages.length; i += PAGES_PER_FILE) {
-    const name = `${game}-${String(i / PAGES_PER_FILE + 1).padStart(2, '0')}.json`;
-    const part = pages.slice(i, i + PAGES_PER_FILE);
-    await writeFile(new URL(name, OUT), JSON.stringify({ game, pages: part }));
-    manifest.files.push({ name, game, pages: part.length });
-    written.add(name);
+  const rep = report.games[game] = {};
+  const prev = await loadPrevious(game);
+  const { pages: en, zhList } = await syncWiki(game, cfg, prev, rep);
+  const sets = { en };
+  if (cfg.official) sets.official = await syncOfficial(game, cfg, rep);
+  if (cfg.zh) sets.zh = await syncZh(game, cfg, zhList, prev, rep);
+  for (const [src, pages] of Object.entries(sets)) {
+    pages.sort((a, b) => a.page.localeCompare(b.page));
+    for (let i = 0; i < pages.length; i += PAGES_PER_FILE) {
+      const name = `${game}-${src}-${String(i / PAGES_PER_FILE + 1).padStart(2, '0')}.json`;
+      const part = pages.slice(i, i + PAGES_PER_FILE);
+      await writeFile(new URL(name, OUT), JSON.stringify({ game, src, pages: part }));
+      groups[src].push({ name, game, src, pages: part.length });
+      written.add(name);
+    }
   }
 }
+manifest.files = [...groups.en, ...groups.official, ...groups.zh];
 for (const f of await readdir(OUT)) {
-  if (/^(mc|dst)-\d+\.json$/.test(f) && !written.has(f)) await unlink(new URL(f, OUT));
+  if (/^(mc|dst)-.*\.json$/.test(f) && !written.has(f)) await unlink(new URL(f, OUT));
 }
 
-// 版本號 = 所有頁面版本的雜湊，內容沒變版本號就不變
+// 版本號 = 所有資料的雜湊，內容沒變版本號就不變
 const h = createHash('sha1');
 for (const f of manifest.files) h.update(await readFile(new URL(f.name, OUT)));
 manifest.version = h.digest('hex').slice(0, 12);
 if (oldManifest && oldManifest.version === manifest.version) manifest.generated = oldManifest.generated;
 await writeFile(new URL('manifest.json', OUT), JSON.stringify(manifest, null, 1));
+report.finished = new Date().toISOString();
+report.version = manifest.version;
+await writeFile(new URL('report.json', OUT), JSON.stringify(report, null, 1));
 console.log(`\n完成，資料版本 ${manifest.version}`);

@@ -15,7 +15,7 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {
     "AI_MODELS": "@cf/google/gemma-4-26b-a4b-it,@cf/qwen/qwen3-30b-a3b-fp8,@cf/zai-org/glm-4.7-flash,@cf/meta/llama-3.1-8b-instruct",
-    "DAILY_AI_LIMIT_PER_USER": "5", "MOCK_AI": "1",
+    "DAILY_AI_LIMIT_PER_USER": "10", "MOCK_AI": "1", "ASK_PER_MINUTE": "30",
     "DAILY_AI_LIMIT_TOTAL": "600"
   },
   "observability": { "enabled": true }

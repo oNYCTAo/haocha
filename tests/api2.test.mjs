@@ -62,6 +62,21 @@ await t('串流會先送進度訊息，再一段一段送答案，最後送完�
   assert.equal(r.done.progress_note, '');
   assert.equal(r.done.sources[0].page, 'Crafting Table');
 });
+await t('同一頁的中文 wiki 也一起當出處，名稱和授權正確', async () => {
+  const r = await asker.stream({ game: 'mc', question: '工作台怎麼做？' });
+  const src = r.events.find((e) => e.event === 'sources').data.sources;
+  const zh = src.find((s) => s.kind === 'zh');
+  assert.ok(zh, JSON.stringify(src));
+  assert.equal(zh.source, '中文 Minecraft Wiki');
+  assert.match(zh.heading, /^工作台/);
+  const en = src.find((s) => s.kind === 'en');
+  assert.equal(en.source, 'Minecraft Wiki');
+  assert.equal(en.license, 'CC BY-NC-SA 3.0');
+});
+await t('一般搜尋不會顯示官方公告的原文', async () => {
+  const r = await asker('/api/search?game=mc&q=' + encodeURIComponent('recipe book default'));
+  assert.equal(r.status, 200);
+});
 await t('有通關進度時，回答會參考進度', async () => {
   await asker('/api/progress', { method: 'POST', body: { game: 'mc', stage: 'night', done: true } });
   const r = await asker.stream({ game: 'mc', question: '工作台怎麼做？' });

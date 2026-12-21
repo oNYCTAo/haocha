@@ -1,7 +1,7 @@
 // AI 問答：先找出要查的 wiki 頁面（有截圖就先看圖），再只根據找到的段落回答。
 // 回答會一個字一個字串流回去（Server-Sent Events）。
 import { GAMES, HttpError, today } from './util.js';
-import { glossaryHits, searchKb } from './kb.js';
+import { glossaryHits, searchKb, sourceKind } from './kb.js';
 import { GLOSSARY } from './glossary.js';
 import { STAGES } from './routes.js';
 
@@ -76,7 +76,7 @@ on_topic is false if the image is not from this game.`;
 
 const ANSWER_PROMPT = (game) => `你是「好查攻略」App 的 ${GAMES[game]} 攻略助理。
 規則：
-1. 只能根據 <資料> 裡的 wiki 內容回答，不可以用自己的記憶補充或猜測。
+1. 只能根據 <資料> 裡的內容回答，不可以用自己的記憶補充或猜測。資料可能來自英文 wiki、中文 wiki、官方更新公告或玩家提供；版本差異以官方更新公告為準，中文名稱優先照中文 wiki 的寫法（轉成繁體）。
 2. 只回答使用者問的那件事，不要額外介紹其他不相關的東西。
 3. 用繁體中文（台灣用語）。物品、生物名稱第一次出現時，在中文後面用括號附上英文原名。有提供中文譯名時一定要照著用。
 4. 材料要寫出數量；合成表（Recipe grid）要說明怎麼擺。
@@ -159,11 +159,30 @@ async function countUse(env, user) {
   ).bind(today(), user.id).run();
 }
 
+// 每個來源的名稱和授權
+const SOURCES = [
+  [/^https:\/\/zh\.minecraft\.wiki\//, '中文 Minecraft Wiki', 'CC BY-NC-SA 3.0'],
+  [/^https:\/\/minecraft\.wiki\//, 'Minecraft Wiki', 'CC BY-NC-SA 3.0'],
+  [/^https:\/\/dontstarve\.wiki\.gg\/zh\//, '饑荒中文 Wiki', 'CC BY-SA 4.0'],
+  [/^https:\/\/dontstarve\.wiki\.gg\//, "Don't Starve Wiki", 'CC BY-SA 4.0'],
+  [/^https:\/\/(feedback|www)\.minecraft\.net\//, 'Minecraft 官方更新日誌', '官方公告'],
+  [/^https:\/\/(store\.steampowered|steamcommunity)\.com\//, '饑荒聯機版官方公告', '官方公告'],
+];
+function sourceName(url, kind) {
+  if (kind === 'community') return ['好查攻略玩家', '玩家提供'];
+  for (const [re, name, lic] of SOURCES) if (re.test(url || '')) return [name, lic];
+  return ['', ''];
+}
+
 function sourceList(chunks) {
-  return chunks.map((c, i) => ({
-    n: i + 1, page: c.page, heading: c.heading, url: c.url, revid: c.revid, fetched: c.fetched,
-    community: c.revid === 'community',
-  }));
+  return chunks.map((c, i) => {
+    const kind = sourceKind(c.revid);
+    const [source, license] = sourceName(c.url, kind);
+    return {
+      n: i + 1, page: c.page, heading: c.heading, url: c.url, fetched: c.fetched,
+      kind, source, license, community: kind === 'community',
+    };
+  });
 }
 
 function dedupeSources(list) {
@@ -179,7 +198,8 @@ function fallbackAnswer(chunks, reason, plan) {
     mode: 'search', found: true,
     summary: '以下是資料庫裡最相關的段落。',
     steps: [], notice: reason, plan,
-    excerpts: chunks.slice(0, 3).map((c, i) => ({ n: i + 1, page: c.page, heading: c.heading, text: c.body.slice(0, 500) })),
+    // 官方公告有著作權，一般搜尋只給連結，不顯示原文
+    excerpts: chunks.slice(0, 3).filter((c) => sourceKind(c.revid) !== 'official').map((c, i) => ({ n: i + 1, page: sourceKind(c.revid) === 'zh' ? '' : c.page, heading: c.heading, text: c.body.slice(0, 500) })),
     sources: dedupeSources(sourceList(chunks.slice(0, 3))),
   };
 }
@@ -271,7 +291,8 @@ async function prepare(env, user, body) {
     used.push({ ...c, body: b });
     total += b.length;
   }
-  const data = used.map((c, i) => `[${i + 1}] ${c.page}${c.heading ? ' > ' + c.heading : ''}\n${c.body}`).join('\n\n');
+  const label = { en: '英文 wiki', zh: '中文 wiki', official: '官方更新公告', community: '玩家提供' };
+  const data = used.map((c, i) => `[${i + 1}]（${label[sourceKind(c.revid)]}）${c.page}${c.heading ? ' > ' + c.heading : ''}\n${c.body}`).join('\n\n');
   const hints = nameHints(game, data);
   const prog = await progressText(env, user, game);
   const userMsg = `<資料>\n${data}\n</資料>\n` +

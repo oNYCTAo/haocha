@@ -31,8 +31,9 @@ AI 回答分兩步：
 
 ## 資料來源與授權
 
-- [Minecraft Wiki](https://minecraft.wiki/)：內容採用 CC BY-NC-SA 3.0，非商業使用、需標示出處。
-- [Don't Starve Wiki](https://dontstarve.wiki.gg/)：內容採用 CC BY-SA 4.0。
+- [Minecraft Wiki](https://minecraft.wiki/) 與 [中文 Minecraft Wiki](https://zh.minecraft.wiki/)：內容採用 CC BY-NC-SA 3.0，非商業使用、需標示出處。
+- [Don't Starve Wiki](https://dontstarve.wiki.gg/) 與 [饑荒中文 Wiki](https://dontstarve.wiki.gg/zh/)：內容採用 CC BY-SA 4.0。
+- 官方更新公告：Minecraft Java 版更新日誌（Mojang）、饑荒聯機版 Steam 更新公告（Klei）。只讓 AI 摘錄重點並附原文連結，不顯示原文。
 
 App 裡的每個回答都會標出來源頁面。本專題為非商業的學生作品，與 Mojang、Klei 等遊戲公司無關。
 

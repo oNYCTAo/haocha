@@ -36,7 +36,7 @@ async function handleApi(request, env, ctx) {
   }
   if (path === '/api/ask/stream' && method === 'POST') {
     requireUser(user);
-    await rateLimit(env.DB, `ask:${user.id}`, 8, 60000);
+    await rateLimit(env.DB, `ask:${user.id}`, Number(env.ASK_PER_MINUTE || 8), 60000);
     return askStream(env, user, body, ctx);
   }
 

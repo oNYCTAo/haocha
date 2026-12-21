@@ -9,8 +9,8 @@ const HOT = {
   dst: ['烹飪鍋怎麼做？', '理智太低怎麼辦？', '冬天要怎麼保暖？', '鹿角怪怎麼打？', '肉丸要放什麼？'],
 };
 const WIKI = {
-  mc: { name: 'Minecraft Wiki', url: 'https://minecraft.wiki/', license: 'CC BY-NC-SA 3.0' },
-  dst: { name: "Don't Starve Wiki", url: 'https://dontstarve.wiki.gg/', license: 'CC BY-SA 4.0' },
+  mc: { name: 'Minecraft Wiki', url: 'https://minecraft.wiki/', license: 'CC BY-NC-SA 3.0', zh: '中文 Minecraft Wiki', zhUrl: 'https://zh.minecraft.wiki/', official: 'Minecraft 官方更新日誌' },
+  dst: { name: "Don't Starve Wiki", url: 'https://dontstarve.wiki.gg/', license: 'CC BY-SA 4.0', zh: '饑荒中文 Wiki', zhUrl: 'https://dontstarve.wiki.gg/zh/', official: '饑荒聯機版官方更新公告' },
 };
 
 const state = {
@@ -192,7 +192,7 @@ async function viewHome(out) {
   out.append(
     h('div', null,
       h('h1', null, state.user ? `${state.user.username}，今天卡在哪裡？` : '今天卡在哪裡？'),
-      h('p', { class: 'sub' }, `問一句，AI 幫你從 ${WIKI[g].name} 找答案。`)),
+      h('p', { class: 'sub' }, `問一句，AI 幫你從 wiki 和官方公告找答案。`)),
     form,
     h('div', null, h('p', { class: 'label' }, '熱門提問'),
       h('div', { class: 'chips' }, HOT[g].map((q, i) => h('button', { class: 'chip', type: 'button', onclick: () => goAsk(q) }, h('span', { class: 'n' }, i + 1), q)))),
@@ -206,9 +206,11 @@ async function viewHome(out) {
 }
 
 function footer() {
+  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
   return h('p', { class: 'foot' },
-    '攻略內容整理自 ', h('a', { href: WIKI.mc.url, target: '_blank', rel: 'noopener' }, 'Minecraft Wiki'), `（${WIKI.mc.license}）與 `,
-    h('a', { href: WIKI.dst.url, target: '_blank', rel: 'noopener' }, "Don't Starve Wiki"), `（${WIKI.dst.license}）。`, h('br'),
+    '攻略內容整理自 ', link(WIKI.mc.url, 'Minecraft Wiki'), '、', link(WIKI.mc.zhUrl, '中文 Minecraft Wiki'), '（CC BY-NC-SA 3.0）、',
+    link(WIKI.dst.url, "Don't Starve Wiki"), '、', link(WIKI.dst.zhUrl, '饑荒中文 Wiki'), '（CC BY-SA 4.0），',
+    '以及 Minecraft 與饑荒的官方更新公告（只摘錄重點並附原文連結）。', h('br'),
     '好查攻略是學生期末專題，與遊戲公司無關。');
 }
 
@@ -230,7 +232,7 @@ async function viewAsk(out) {
   const chat = state.chats[g];
   if (!chat.length) {
     msgs.append(h('div', { class: 'bot' }, h('div', { class: 'who' }, logoMini(), '好查攻略 AI'),
-      h('div', null, `嗨！想查${GAMES[g]}的什麼？我會從 ${WIKI[g].name} 找答案並附上出處。也可以按 📷 傳遊戲截圖問我。`),
+      h('div', null, `嗨！想查${GAMES[g]}的什麼？我會從 ${WIKI[g].name}、${WIKI[g].zh} 和官方更新公告找答案並附上出處。也可以按 📷 傳遊戲截圖問我。`),
       h('div', { class: 'chips' }, HOT[g].slice(0, 3).map((q) => h('button', { class: 'chip', type: 'button', onclick: () => send(q) }, q)))));
   }
   for (const m of chat) msgs.append(m.role === 'user' ? userBubble(m.text, m.image) : answerCard(m.q, m.data));
@@ -390,14 +392,16 @@ function answerCard(q, d) {
   if (d.progress_note) card.append(h('div', { class: 'note ok' }, h('b', null, '依你的進度：'), d.progress_note));
   if (d.version_note) card.append(h('div', { class: 'note' }, h('b', null, '版本提醒：'), d.version_note));
   if (d.sources && d.sources.length) {
-    const g = state.game;
+    const used = [...new Map(d.sources.map((s) => [s.source || '', s])).values()].filter((s) => s.source);
     card.append(h('div', { class: 'src' },
-      h('div', { class: 'label', style: 'margin:0' }, `出處：${WIKI[g].name}（${WIKI[g].license}）${d.sources.some((s) => s.community) ? '、玩家攻略' : ''}`),
+      h('div', { class: 'label', style: 'margin:0' }, '出處：' + used.map((s) => `${s.source}${s.license && s.license !== '玩家提供' ? `（${s.license}）` : ''}`).join('、')),
       d.sources.map((s) => {
         const url = safeUrl(s.url);
-        const label = `${s.community ? '🧑‍🤝‍🧑' : '📄'} ${s.community ? s.heading : s.page + (s.heading ? ' › ' + s.heading : '')}`;
-        return h('div', null, url ? h('a', { href: url, target: s.community ? null : '_blank', rel: 'noopener' }, label) : label,
-          s.fetched ? h('span', { class: 'muted small' }, s.community ? '　玩家提供' : `　資料日期 ${s.fetched}`) : null);
+        const icon = s.kind === 'community' ? '🧑‍🤝‍🧑' : s.kind === 'official' ? '📢' : s.kind === 'zh' ? '📘' : '📄';
+        const name = s.kind === 'community' || s.kind === 'zh' || s.kind === 'official' ? s.heading : s.page + (s.heading ? ' › ' + s.heading : '');
+        const note = s.kind === 'community' ? '玩家提供' : s.kind === 'official' ? '官方公告' : s.fetched ? `資料日期 ${s.fetched}` : '';
+        return h('div', null, url ? h('a', { href: url, target: s.community ? null : '_blank', rel: 'noopener' }, `${icon} ${name}`) : `${icon} ${name}`,
+          note ? h('span', { class: 'muted small' }, `　${note}`) : null);
       })));
   }
   if (d.found && !d.off_topic) {

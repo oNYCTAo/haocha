@@ -1,8 +1,25 @@
 {
   "mc": {
+    "name": "Minecraft Wiki",
     "api": "https://minecraft.wiki/api.php",
     "base": "https://minecraft.wiki/w/",
     "license": "CC BY-NC-SA 3.0",
+    "zh": {
+      "name": "中文 Minecraft Wiki",
+      "api": "https://zh.minecraft.wiki/api.php",
+      "base": "https://zh.minecraft.wiki/w/",
+      "variant": "zh-tw",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    "official": {
+      "type": "mojang",
+      "name": "Minecraft 官方更新日誌",
+      "url": "https://launchercontent.mojang.com/v2/javaPatchNotes.json",
+      "contentBase": "https://launchercontent.mojang.com/v2/",
+      "releasesOnly": true,
+      "count": 8,
+      "link": "https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs"
+    },
     "pages": [
       "Crafting Table",
       "Crafting",
@@ -254,9 +271,25 @@
     ]
   },
   "dst": {
+    "name": "Don't Starve Wiki",
     "api": "https://dontstarve.wiki.gg/api.php",
     "base": "https://dontstarve.wiki.gg/wiki/",
     "license": "CC BY-SA 4.0",
+    "zh": {
+      "name": "饑荒中文 Wiki",
+      "api": "https://dontstarve.wiki.gg/zh/api.php",
+      "base": "https://dontstarve.wiki.gg/zh/wiki/",
+      "variant": "zh-tw",
+      "license": ""
+    },
+    "official": {
+      "type": "steam",
+      "name": "饑荒聯機版官方更新公告（Steam）",
+      "appid": 322330,
+      "fetch": 40,
+      "count": 10,
+      "link": "https://store.steampowered.com/news/app/322330"
+    },
     "pages": [
       "Crock Pot",
       "Science Machine",

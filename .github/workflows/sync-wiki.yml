@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: '0 19 * * *'   # 台灣時間每天凌晨 3 點
   workflow_dispatch: {}      # 也可以在 GitHub 網頁上手動按「Run workflow」
+  push:                      # 抓資料的程式或頁面清單改了，就馬上重抓一次
+    branches: [main]
+    paths: ['scripts/**']
 
 permissions:
   contents: write
@@ -11,7 +14,7 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
