@@ -280,7 +280,7 @@
       "api": "https://dontstarve.wiki.gg/zh/api.php",
       "base": "https://dontstarve.wiki.gg/zh/wiki/",
       "variant": "zh-tw",
-      "license": ""
+      "license": "CC BY-SA 4.0"
     },
     "official": {
       "type": "steam",

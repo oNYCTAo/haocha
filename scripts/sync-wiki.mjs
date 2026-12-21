@@ -6,6 +6,7 @@ import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
 import { htmlToChunks, CLEAN_VERSION } from './clean.mjs';
+import { GLOSSARY } from '../src/glossary.js';
 
 const OUT = new URL('../public/data/kb/', import.meta.url);
 const CONFIG = JSON.parse(await readFile(new URL('./pages.json', import.meta.url), 'utf8'));
@@ -69,15 +70,16 @@ async function currentRevisions(base, titles, withZh) {
   const out = new Map();
   for (let i = 0; i < titles.length; i += 50) {
     const batch = titles.slice(i, i + 50);
-    const params = { action: 'query', prop: 'revisions', rvprop: 'ids', redirects: '1', titles: batch.join('|') };
+    const params = { action: 'query', prop: 'revisions', rvprop: 'ids', redirects: '1', converttitles: '1', titles: batch.join('|') };
     if (withZh) { params.prop = 'revisions|langlinks'; params.lllang = 'zh'; params.lllimit = 'max'; }
     const j = await api(base, params);
     const redirect = new Map();
-    for (const r of [...(j.query.normalized || []), ...(j.query.redirects || [])]) redirect.set(r.from, r.to);
+    // normalized：大小寫等；converted：簡繁轉換（中文 wiki 的頁名是繁體）；redirects：重新導向
+    for (const r of [...(j.query.normalized || []), ...(j.query.converted || []), ...(j.query.redirects || [])]) redirect.set(r.from, r.to);
     const byTitle = new Map((j.query.pages || []).map((p) => [p.title, p]));
     for (const t of batch) {
       let real = t;
-      for (let k = 0; k < 3 && redirect.has(real); k++) real = redirect.get(real);
+      for (let k = 0; k < 4 && redirect.has(real); k++) real = redirect.get(real);
       const p = byTitle.get(real);
       if (!p || p.missing || !p.revisions) { out.set(t, null); continue; }
       const zh = (p.langlinks || []).find((l) => l.lang === 'zh');
@@ -101,7 +103,7 @@ async function syncWiki(game, cfg, prev, rep) {
   const titles = [...new Set(cfg.pages)].slice(0, limit);
   console.log(`\n[${game}] 英文 wiki：檢查 ${titles.length} 頁…`);
   const revs = await currentRevisions(cfg.api, titles, !!cfg.zh);
-  const license = (await licenseOf(cfg.api)) || cfg.license;
+  const license = cfg.license || (await licenseOf(cfg.api));
   const pages = [];
   const seen = new Set();
   const zhList = [];
@@ -112,7 +114,7 @@ async function syncWiki(game, cfg, prev, rep) {
     if (!rv) { missing.push(t); continue; }
     if (seen.has(rv.title)) continue;
     seen.add(rv.title);
-    if (rv.zh) zhList.push({ page: rv.title, zh: rv.zh });
+    zhList.push({ page: rv.title, zh: rv.zh }); // zh 可能是 null，之後再用其他方法找
     const url = wikiUrl(cfg.base, rv.title);
     const old = prev.get(url);
     if (old && old.revid === rv.revid && old.cv === CLEAN_VERSION && old.chunks && old.chunks.length) { pages.push(old); kept++; continue; }
@@ -133,18 +135,51 @@ async function syncWiki(game, cfg, prev, rep) {
 }
 
 // ---------- 中文 wiki（用英文頁面的「其他語言」連結找到對應頁面） ----------
+// 中文 wiki 上「有連到英文版」的所有頁面：英文頁名 → 中文頁名
+async function zhBacklinks(base) {
+  const map = new Map();
+  let cont = {};
+  for (let i = 0; i < 40; i++) {
+    let j;
+    try { j = await api(base, { action: 'query', list: 'langbacklinks', lbllang: 'en', lbllimit: '500', lblprop: 'lltitle', ...cont }); }
+    catch (e) { console.log(`  ✗ 讀取中文 wiki 的英文連結失敗：${e.message}`); break; }
+    for (const r of (j.query && j.query.langbacklinks) || []) {
+      if (r.ns !== 0 || !r.lltitle) continue;
+      const en = r.lltitle.replace(/_/g, ' ');
+      const key = en.charAt(0).toUpperCase() + en.slice(1);
+      if (!map.has(key)) map.set(key, r.title);
+    }
+    if (!j.continue) break;
+    cont = j.continue;
+    await sleep(DELAY_MS);
+  }
+  console.log(`  中文 wiki 標了英文版的頁面：${map.size}`);
+  return map;
+}
+
 async function syncZh(game, cfg, zhList, prev, rep) {
   const zh = cfg.zh;
-  console.log(`\n[${game}] 中文 wiki：${zhList.length} 頁有中文版`);
-  const license = (await licenseOf(zh.api)) || zh.license || '';
+  console.log(`\n[${game}] 中文 wiki：`);
+  const license = zh.license || (await licenseOf(zh.api)) || '';
+  // 英文頁沒標中文版時，再用兩個方法補：中文 wiki 自己標的英文連結、以及詞彙表的中文名稱
+  const back = await zhBacklinks(zh.api);
+  const gloss = new Map();
+  for (const [cn, en] of GLOSSARY[game] || []) if (!gloss.has(en)) gloss.set(en, cn);
+  for (const x of zhList) if (!x.zh) x.zh = back.get(x.page) || gloss.get(x.page) || null;
+  const missingZh = zhList.filter((x) => !x.zh).length;
+  zhList = zhList.filter((x) => x.zh);
+  console.log(`  找到中文對應 ${zhList.length} 頁，沒有中文版 ${missingZh} 頁`);
   // 中文頁面的版本
   const revs = await currentRevisions(zh.api, zhList.map((x) => x.zh), false);
   const pages = [];
   let fetched = 0, kept = 0;
   const failed = [];
+  const seenZh = new Set();
   for (const { page, zh: zt } of zhList) {
     const rv = revs.get(zt);
     if (!rv) { failed.push(zt); continue; }
+    if (seenZh.has(rv.title)) continue;
+    seenZh.add(rv.title);
     const url = wikiUrl(zh.base, rv.title);
     const old = prev.get(url);
     if (old && old.revid === rv.revid && old.cv === CLEAN_VERSION && old.chunks && old.chunks.length) { pages.push(old); kept++; continue; }
