@@ -1,0 +1,76 @@
+{
+ "version": "e52414026c92",
+ "generated": "2026-12-21T15:39:50.855Z",
+ "files": [
+  {
+   "name": "mc-01.json",
+   "game": "mc",
+   "pages": 25
+  },
+  {
+   "name": "mc-02.json",
+   "game": "mc",
+   "pages": 25
+  },
+  {
+   "name": "mc-03.json",
+   "game": "mc",
+   "pages": 25
+  },
+  {
+   "name": "mc-04.json",
+   "game": "mc",
+   "pages": 25
+  },
+  {
+   "name": "mc-05.json",
+   "game": "mc",
+   "pages": 25
+  },
+  {
+   "name": "mc-06.json",
+   "game": "mc",
+   "pages": 8
+  },
+  {
+   "name": "dst-01.json",
+   "game": "dst",
+   "pages": 25
+  },
+  {
+   "name": "dst-02.json",
+   "game": "dst",
+   "pages": 25
+  },
+  {
+   "name": "dst-03.json",
+   "game": "dst",
+   "pages": 25
+  },
+  {
+   "name": "dst-04.json",
+   "game": "dst",
+   "pages": 25
+  },
+  {
+   "name": "dst-05.json",
+   "game": "dst",
+   "pages": 25
+  },
+  {
+   "name": "dst-06.json",
+   "game": "dst",
+   "pages": 12
+  }
+ ],
+ "sources": {
+  "mc": {
+   "wiki": "https://minecraft.wiki/w/",
+   "license": "CC BY-NC-SA 3.0"
+  },
+  "dst": {
+   "wiki": "https://dontstarve.wiki.gg/wiki/",
+   "license": "CC BY-SA 4.0"
+  }
+ }
+}
