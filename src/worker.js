@@ -1,7 +1,7 @@
 import { ensureSchema } from './schema.js';
 import { HttpError, GAMES, json, int, now, oneOf, readJson, str } from './util.js';
 import { currentUser, login, logout, register, requireAdmin, requireUser } from './auth.js';
-import { ask } from './ai.js';
+import { ask, aiCheck } from './ai.js';
 import { importStep, kbStatus, searchKb, glossaryHits } from './kb.js';
 import * as forum from './forum.js';
 import { STAGES } from './routes.js';
@@ -104,6 +104,10 @@ async function handleApi(request, env, ctx) {
   if (path === '/api/admin/import' && method === 'POST') {
     requireAdmin(user);
     return json(await importStep(env, url.origin));
+  }
+  if (path === '/api/admin/ai-check' && method === 'GET') {
+    requireAdmin(user);
+    return json(await aiCheck(env));
   }
   if (path === '/api/status' && method === 'GET') return json({ kb: await kbStatus(env) });
 

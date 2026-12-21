@@ -4,7 +4,7 @@
 import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
-import { htmlToChunks } from './clean.mjs';
+import { htmlToChunks, CLEAN_VERSION } from './clean.mjs';
 
 const OUT = new URL('../public/data/kb/', import.meta.url);
 const CONFIG = JSON.parse(await readFile(new URL('./pages.json', import.meta.url), 'utf8'));
@@ -89,7 +89,7 @@ async function syncGame(game) {
     if (seen.has(rv.title)) continue;
     seen.add(rv.title);
     const old = prev.get(rv.title);
-    if (old && old.revid === rv.revid && old.chunks && old.chunks.length) { pages.push(old); kept++; continue; }
+    if (old && old.revid === rv.revid && old.cv === CLEAN_VERSION && old.chunks && old.chunks.length) { pages.push(old); kept++; continue; }
     try {
       const p = await fetchPage(cfg, rv.title);
       await sleep(DELAY_MS);
@@ -100,6 +100,7 @@ async function syncGame(game) {
         revid: p.revid,
         fetched: new Date().toISOString().slice(0, 10),
         license: cfg.license,
+        cv: CLEAN_VERSION,
         chunks: p.chunks,
       });
       fetched++;

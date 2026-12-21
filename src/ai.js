@@ -31,6 +31,26 @@ export function parseJsonLoose(s) {
   return null;
 }
 
+// 管理員用：逐一測試模型能不能用、回傳長什麼樣子
+export async function aiCheck(env) {
+  const extra = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.1-8b-instruct-fp8', '@cf/openai/gpt-oss-20b', '@cf/qwen/qwen3-30b-a3b-fp8', '@cf/zai-org/glm-4.7-flash', '@cf/google/gemma-4-26b-a4b-it'];
+  const list = [...new Set([...models(env), ...extra])];
+  const out = [];
+  for (const m of list) {
+    const t = Date.now();
+    try {
+      const res = await env.AI.run(m, { messages: [
+        { role: 'system', content: 'Reply with JSON only.' },
+        { role: 'user', content: '把「烹飪鍋」翻成英文，回覆 {"en": "..."}' },
+      ], max_tokens: 300, temperature: 0.2 });
+      out.push({ model: m, ms: Date.now() - t, type: typeof res, keys: res && typeof res === 'object' ? Object.keys(res) : [], text: textOf(res).slice(0, 200), raw: JSON.stringify(res).slice(0, 400) });
+    } catch (e) {
+      out.push({ model: m, ms: Date.now() - t, error: String(e && e.message || e).slice(0, 300) });
+    }
+  }
+  return { models: out };
+}
+
 // 依序試每個模型，某個不能用就換下一個
 async function runModel(env, messages, maxTokens) {
   if (env.MOCK_AI === '1') return mockAi(messages);

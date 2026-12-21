@@ -55,7 +55,8 @@ function blockText(el) {
 }
 
 const QUOTE_LINE = /^[“"].*[”"]$/;
-const QUOTE_BY = /^[–—-]\s*\S.*(examining|describing|when|upon|while)/i;
+const QUOTE_BY = /^[–—]\s*\S/; // 角色台詞後面的「–Wilson, examining…」
+export const CLEAN_VERSION = 2; // 改了整理規則就加 1，下次同步會全部重新整理
 
 function cleanLines(text) {
   const out = [];
