@@ -1,76 +1,246 @@
 {
- "version": "e52414026c92",
- "generated": "2026-12-21T15:39:50.855Z",
+ "version": "75b15990a2c3",
+ "generated": "2026-12-21T16:47:13.718Z",
  "files": [
   {
-   "name": "mc-01.json",
+   "name": "mc-en-01.json",
    "game": "mc",
+   "src": "en",
    "pages": 25
   },
   {
-   "name": "mc-02.json",
+   "name": "mc-en-02.json",
    "game": "mc",
+   "src": "en",
    "pages": 25
   },
   {
-   "name": "mc-03.json",
+   "name": "mc-en-03.json",
    "game": "mc",
+   "src": "en",
    "pages": 25
   },
   {
-   "name": "mc-04.json",
+   "name": "mc-en-04.json",
    "game": "mc",
+   "src": "en",
    "pages": 25
   },
   {
-   "name": "mc-05.json",
+   "name": "mc-en-05.json",
    "game": "mc",
+   "src": "en",
    "pages": 25
   },
   {
-   "name": "mc-06.json",
+   "name": "mc-en-06.json",
    "game": "mc",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "mc-en-07.json",
+   "game": "mc",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "mc-en-08.json",
+   "game": "mc",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "mc-en-09.json",
+   "game": "mc",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "mc-en-10.json",
+   "game": "mc",
+   "src": "en",
+   "pages": 15
+  },
+  {
+   "name": "dst-en-01.json",
+   "game": "dst",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "dst-en-02.json",
+   "game": "dst",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "dst-en-03.json",
+   "game": "dst",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "dst-en-04.json",
+   "game": "dst",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "dst-en-05.json",
+   "game": "dst",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "dst-en-06.json",
+   "game": "dst",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "dst-en-07.json",
+   "game": "dst",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "dst-en-08.json",
+   "game": "dst",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "dst-en-09.json",
+   "game": "dst",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "dst-en-10.json",
+   "game": "dst",
+   "src": "en",
+   "pages": 13
+  },
+  {
+   "name": "mc-official-01.json",
+   "game": "mc",
+   "src": "official",
    "pages": 8
   },
   {
-   "name": "dst-01.json",
+   "name": "dst-official-01.json",
    "game": "dst",
+   "src": "official",
+   "pages": 10
+  },
+  {
+   "name": "mc-zh-01.json",
+   "game": "mc",
+   "src": "zh",
    "pages": 25
   },
   {
-   "name": "dst-02.json",
-   "game": "dst",
+   "name": "mc-zh-02.json",
+   "game": "mc",
+   "src": "zh",
    "pages": 25
   },
   {
-   "name": "dst-03.json",
-   "game": "dst",
+   "name": "mc-zh-03.json",
+   "game": "mc",
+   "src": "zh",
    "pages": 25
   },
   {
-   "name": "dst-04.json",
-   "game": "dst",
+   "name": "mc-zh-04.json",
+   "game": "mc",
+   "src": "zh",
    "pages": 25
   },
   {
-   "name": "dst-05.json",
-   "game": "dst",
+   "name": "mc-zh-05.json",
+   "game": "mc",
+   "src": "zh",
    "pages": 25
   },
   {
-   "name": "dst-06.json",
+   "name": "mc-zh-06.json",
+   "game": "mc",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "mc-zh-07.json",
+   "game": "mc",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "mc-zh-08.json",
+   "game": "mc",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "mc-zh-09.json",
+   "game": "mc",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "mc-zh-10.json",
+   "game": "mc",
+   "src": "zh",
+   "pages": 15
+  },
+  {
+   "name": "dst-zh-01.json",
    "game": "dst",
-   "pages": 12
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "dst-zh-02.json",
+   "game": "dst",
+   "src": "zh",
+   "pages": 17
   }
  ],
  "sources": {
-  "mc": {
-   "wiki": "https://minecraft.wiki/w/",
-   "license": "CC BY-NC-SA 3.0"
-  },
-  "dst": {
-   "wiki": "https://dontstarve.wiki.gg/wiki/",
-   "license": "CC BY-SA 4.0"
-  }
+  "mc": [
+   {
+    "name": "Minecraft Wiki",
+    "wiki": "https://minecraft.wiki/w/",
+    "license": "CC BY-NC-SA 3.0"
+   },
+   {
+    "name": "中文 Minecraft Wiki",
+    "wiki": "https://zh.minecraft.wiki/w/",
+    "license": "CC BY-NC-SA 3.0"
+   },
+   {
+    "name": "Minecraft 官方更新日誌",
+    "wiki": "https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs",
+    "license": "官方公告"
+   }
+  ],
+  "dst": [
+   {
+    "name": "Don't Starve Wiki",
+    "wiki": "https://dontstarve.wiki.gg/wiki/",
+    "license": "CC BY-SA 4.0"
+   },
+   {
+    "name": "饑荒中文 Wiki",
+    "wiki": "https://dontstarve.wiki.gg/zh/wiki/",
+    "license": ""
+   },
+   {
+    "name": "饑荒聯機版官方更新公告（Steam）",
+    "wiki": "https://store.steampowered.com/news/app/322330",
+    "license": "官方公告"
+   }
+  ]
  }
 }

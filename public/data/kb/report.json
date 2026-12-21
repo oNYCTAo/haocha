@@ -1,0 +1,92 @@
+{
+ "started": "2026-12-21T16:47:13.718Z",
+ "games": {
+  "mc": {
+   "en": {
+    "pages": 240,
+    "fetched": 240,
+    "kept": 0,
+    "missing": [
+     "Tutorial:The first day/Survival guide",
+     "Tutorial:Navigating the Nether",
+     "Tutorial:Strongholds"
+    ],
+    "license": "CC BY-NC-SA 3.0"
+   },
+   "official": {
+    "pages": 8,
+    "titles": [
+     "Minecraft: Java Edition 26.4.1",
+     "Minecraft: Java Edition 26.4",
+     "Minecraft: Java Edition 26.3",
+     "Minecraft: Java Edition 26.2",
+     "Minecraft: Java Edition 26.1.2",
+     "Minecraft: Java Edition 26.1.1",
+     "Minecraft: Java Edition 26.1",
+     "Minecraft: Java Edition 1.21.11"
+    ]
+   },
+   "zh": {
+    "pages": 240,
+    "fetched": 240,
+    "kept": 0,
+    "failed": [],
+    "license": "CC BY-NC-SA 3.0"
+   }
+  },
+  "dst": {
+   "en": {
+    "pages": 238,
+    "fetched": 238,
+    "kept": 0,
+    "missing": [
+     "Bee Keeper Hat",
+     "Tomaroot"
+    ],
+    "license": "Creative Commons Attribution-ShareAlike 4.0 License"
+   },
+   "official": {
+    "pages": 10,
+    "titles": [
+     "Hotfix 768736",
+     "[Game Hotfix] - 763928",
+     "Hotfix 762172",
+     "Hotfix 762113",
+     "Hotfix 761239",
+     "Hotfix 760178",
+     "Hotfix 740477",
+     "Hotfix 740256",
+     "Hotfix 739495",
+     "Hotfix 728321"
+    ]
+   },
+   "zh": {
+    "pages": 42,
+    "fetched": 42,
+    "kept": 0,
+    "failed": [
+     "蚁狮",
+     "克劳斯",
+     "鱼排",
+     "豬人/正常",
+     "绳索",
+     "沃尔夫冈",
+     "温蒂",
+     "薇诺娜",
+     "沃尔特",
+     "季节",
+     "唤月法杖",
+     "寒冰护符",
+     "火药",
+     "蘑菇灯",
+     "肥料包",
+     "火鸡大餐",
+     "阿比盖尔"
+    ],
+    "license": "知识共享署名-相同方式共享 4.0 许可协议"
+   }
+  }
+ },
+ "finished": "2026-12-21T17:03:14.219Z",
+ "version": "75b15990a2c3"
+}
