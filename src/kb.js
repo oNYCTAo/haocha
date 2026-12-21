@@ -45,7 +45,7 @@ export async function importStep(env, origin) {
   let cur = JSON.parse((await getMeta(db, 'kb_cursor')) || 'null');
   if (!cur || cur.version !== manifest.version) cur = { version: manifest.version, file: 0, page: 0, changed: 0, skipped: 0 };
 
-  const day = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  const day = new Date().toISOString().slice(0, 10); // 依 UTC 計日，和 Cloudflare 每日免費額度重置時間（台灣早上 8 點）一致
   const usedToday = Number(await getMeta(db, 'kb_chunks:' + day)) || 0;
   if (usedToday >= DAILY_CHUNK_BUDGET) {
     return { done: false, paused: true, version: manifest.version, message: '今天的匯入額度用完了，明天會自動繼續（避免影響論壇和會員功能）', progress: { file: cur ? cur.file : 0, files: manifest.files.length } };
