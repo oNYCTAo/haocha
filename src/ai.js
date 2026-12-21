@@ -3,7 +3,7 @@ import { GAMES, HttpError, today } from './util.js';
 import { glossaryHits, searchKb } from './kb.js';
 
 const MAX_SOURCE_CHARS = 1400;
-const MAX_TOTAL_CHARS = 6500;
+const MAX_TOTAL_CHARS = 5000;
 
 function models(env) {
   return String(env.AI_MODELS || '@cf/meta/llama-3.1-8b-instruct').split(',').map((s) => s.trim()).filter(Boolean);
@@ -57,10 +57,14 @@ async function runModel(env, messages, maxTokens) {
   let lastErr = null;
   for (const m of models(env)) {
     try {
-      const res = await env.AI.run(m, { messages, max_tokens: maxTokens, temperature: 0.2 });
+      // 會先「思考」的模型需要更多字數額度，不然還沒回答就被截斷
+      const reasoning = /gemma-4|glm|gpt-oss|qwen3/.test(m);
+      const res = await env.AI.run(m, { messages, max_tokens: reasoning ? maxTokens * 3 : maxTokens, temperature: 0.2 });
       const t = textOf(res);
-      if (t) return { text: t, model: m };
+      if (t) return { text: t, model: m, usage: res && res.usage };
+      lastErr = new Error(`${m} 沒有回答內容`);
     } catch (e) {
+      console.error('AI error', m, e && e.message);
       lastErr = e;
     }
   }
@@ -151,13 +155,15 @@ export async function ask(env, user, body) {
   }
 
   await countUse(env, user);
+  const usage = [];
   let plan = { on_topic: true, pages: [], keywords: [] };
   try {
     const r = await runModel(env, [
       { role: 'system', content: KEYWORD_PROMPT(game) },
       ...hist.map((m) => ({ role: m.role, content: m.content })),
       { role: 'user', content: q },
-    ], 160);
+    ], 200);
+    usage.push(r.usage);
     const p = parseJsonLoose(r.text);
     if (p) plan = { on_topic: p.on_topic !== false, pages: arr(p.pages), keywords: arr(p.keywords) };
   } catch (e) {
@@ -187,13 +193,15 @@ export async function ask(env, user, body) {
   }
   const data = used.map((c, i) => `[${i + 1}] ${c.page}${c.heading ? ' > ' + c.heading : ''}\n${c.body}`).join('\n\n');
 
-  let out;
+  let out, model = '';
   try {
     const r = await runModel(env, [
       { role: 'system', content: ANSWER_PROMPT(game) },
       ...hist,
       { role: 'user', content: `<資料>\n${data}\n</資料>\n\n問題：${q}` },
     ], 700);
+    usage.push(r.usage);
+    model = r.model;
     out = parseJsonLoose(r.text);
     if (!out) out = { found: true, summary: cleanText(r.text).slice(0, 800), steps: [], sources: [], version_note: '' };
   } catch (e) {
@@ -210,6 +218,7 @@ export async function ask(env, user, body) {
     steps: arr(out.steps).map((s) => String(s).slice(0, 400)).slice(0, 8),
     version_note: String(out.version_note || '').slice(0, 400),
     sources: found ? (nums.length ? all.filter((s) => nums.includes(s.n)) : all.slice(0, 2)) : [],
+    meta: { model, usage },
   };
 }
 
