@@ -244,7 +244,7 @@ export async function ask(env, user, body, opts = {}) {
     mode: 'ai',
     found,
     summary: String(out.summary || '').slice(0, 600),
-    steps: arr(out.steps).map((s) => String(s).slice(0, 400)).slice(0, 8),
+    steps: arr(out.steps).map((s) => String(s).replace(/^\s*(\d+|[一二三四五六七八九十]+)\s*[.、．)）]\s*/, '').slice(0, 400)).filter(Boolean).slice(0, 8),
     version_note: String(out.version_note || '').slice(0, 400),
     sources: found ? dedupeSources(nums.length ? all.filter((s) => nums.includes(s.n)) : all.slice(0, 2)) : [],
     meta: { model, usage, timing, plan: { pages, keywords: plan.keywords } },
