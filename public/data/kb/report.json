@@ -1,11 +1,11 @@
 {
- "started": "2026-12-21T17:46:20.932Z",
+ "started": "2026-12-21T19:35:18.088Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 1,
-    "kept": 239,
+    "fetched": 10,
+    "kept": 230,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -62,8 +62,8 @@
    },
    "zh": {
     "pages": 131,
-    "fetched": 89,
-    "kept": 42,
+    "fetched": 1,
+    "kept": 130,
     "failed": [
      "鹿鵝",
      "蜂后",
@@ -81,6 +81,6 @@
    }
   }
  },
- "finished": "2026-12-21T17:49:52.138Z",
- "version": "ae21651ec10e"
+ "finished": "2026-12-21T19:36:42.135Z",
+ "version": "20b677a85f35"
 }
