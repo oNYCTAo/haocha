@@ -6,7 +6,7 @@ const MAX_SOURCE_CHARS = 1400;
 const MAX_TOTAL_CHARS = 5000;
 
 function models(env) {
-  return String(env.AI_MODELS || '@cf/meta/llama-3.1-8b-instruct').split(',').map((s) => s.trim()).filter(Boolean);
+  return String(env.AI_MODELS || '@cf/meta/llama-4-scout-17b-16e-instruct').split(',').map((s) => s.trim()).filter(Boolean);
 }
 
 function textOf(res) {
@@ -52,10 +52,10 @@ export async function aiCheck(env) {
 }
 
 // 依序試每個模型，某個不能用就換下一個
-async function runModel(env, messages, maxTokens) {
+async function runModel(env, messages, maxTokens, only) {
   if (env.MOCK_AI === '1') return mockAi(messages);
   let lastErr = null;
-  for (const m of models(env)) {
+  for (const m of only ? [only] : models(env)) {
     try {
       // 會先「思考」的模型需要更多字數額度，不然還沒回答就被截斷
       const reasoning = /gemma-4|glm|gpt-oss|qwen3/.test(m);
@@ -138,7 +138,7 @@ function fallbackAnswer(game, chunks, reason) {
   };
 }
 
-export async function ask(env, user, body) {
+export async function ask(env, user, body, opts = {}) {
   const game = body.game;
   if (!GAMES[game]) throw new HttpError(400, '遊戲不正確');
   const q = typeof body.question === 'string' ? body.question.trim() : '';
@@ -199,7 +199,7 @@ export async function ask(env, user, body) {
       { role: 'system', content: ANSWER_PROMPT(game) },
       ...hist,
       { role: 'user', content: `<資料>\n${data}\n</資料>\n\n問題：${q}` },
-    ], 700);
+    ], 700, opts.answerModel);
     usage.push(r.usage);
     model = r.model;
     out = parseJsonLoose(r.text);

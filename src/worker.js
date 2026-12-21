@@ -109,6 +109,15 @@ async function handleApi(request, env, ctx) {
     requireAdmin(user);
     return json(await aiCheck(env));
   }
+  if (path === '/api/admin/ask-test' && method === 'GET') {
+    // 管理員測試用：可以指定回答用的模型，看用量
+    requireAdmin(user);
+    const t = Date.now();
+    const r = await ask({ ...env, DAILY_AI_LIMIT_PER_USER: '9999', DAILY_AI_LIMIT_TOTAL: '99999' }, user,
+      { game: url.searchParams.get('game') || 'mc', question: url.searchParams.get('q') || '' },
+      { answerModel: url.searchParams.get('model') || undefined });
+    return json({ ms: Date.now() - t, ...r });
+  }
   if (path === '/api/status' && method === 'GET') return json({ kb: await kbStatus(env) });
 
   throw new HttpError(404, '找不到這個功能');
