@@ -1,11 +1,11 @@
 {
- "started": "2026-12-22T03:03:09.793Z",
+ "started": "2026-12-22T19:39:48.759Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 0,
-    "kept": 240,
+    "fetched": 17,
+    "kept": 223,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -28,8 +28,8 @@
    },
    "zh": {
     "pages": 240,
-    "fetched": 1,
-    "kept": 239,
+    "fetched": 10,
+    "kept": 230,
     "failed": [],
     "license": "CC BY-NC-SA 3.0"
    }
@@ -48,6 +48,7 @@
    "official": {
     "pages": 10,
     "titles": [
+     "Hotfix 768999",
      "Hotfix 768736",
      "[Game Hotfix] - 763928",
      "Hotfix 762172",
@@ -56,8 +57,7 @@
      "Hotfix 760178",
      "Hotfix 740477",
      "Hotfix 740256",
-     "Hotfix 739495",
-     "Hotfix 728321"
+     "Hotfix 739495"
     ]
    },
    "zh": {
@@ -81,6 +81,6 @@
    }
   }
  },
- "finished": "2026-12-22T03:04:22.168Z",
- "version": "f939ab9582cc"
+ "finished": "2026-12-22T19:41:28.022Z",
+ "version": "827e5870b546"
 }
