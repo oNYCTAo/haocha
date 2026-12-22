@@ -460,7 +460,7 @@ function answerCard(q, d) {
         const name = s.kind === 'community' || s.kind === 'zh' || s.kind === 'official' ? s.heading : s.page + (s.heading ? ' › ' + s.heading : '');
         const note = s.kind === 'community' ? t('玩家提供') : s.kind === 'official' ? t('官方公告') : s.fetched ? t('資料日期 {d}', { d: s.fetched }) : '';
         return h('div', null, url ? h('a', { href: url, target: s.community ? null : '_blank', rel: 'noopener' }, `${icon} ${name}`) : `${icon} ${name}`,
-          note ? h('span', { class: 'muted small' }, `　${note}`) : null);
+          note ? h('span', { class: 'muted small' }, '  ' + note) : null);
       })));
   }
   if (d.found && !d.off_topic) {
@@ -715,7 +715,7 @@ async function viewRoute(out) {
   const goal = g === 'mc' ? t('從出生到拿鞘翅') : t('從出生到挺過第一年');
   const barFill = h('span', { style: `width:${Math.round(done.size / d.stages.length * 100)}%` });
   const count = h('span', null, `${done.size} / ${d.stages.length}`);
-  out.append(h('div', null, h('h1', null, t('通關路線')), h('p', { class: 'sub' }, `${GAMES[g]}：${goal}`)),
+  out.append(h('div', null, h('h1', null, t('通關路線')), h('p', { class: 'sub' }, gname(g) + t('：') + goal)),
     h('div', { class: 'card prog' }, h('div', { class: 'spread' }, h('b', null, t('完成進度')), count), h('div', { class: 'bar' }, barFill)));
   if (!state.user) out.append(h('p', { class: 'muted small', style: 'margin:0' }, t('登入後可以把完成的階段存起來。')));
   const list = h('div');
@@ -845,7 +845,7 @@ async function viewAdmin(out) {
   out.append(d.pendingKb.length ? h('div', { class: 'stack' }, d.pendingKb.map((k) => {
     const btn = h('button', { class: 'btn small accent', type: 'button' }, t('收進 AI 資料庫'));
     const card = h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'tag' }, gname(k.game)), h('a', { href: `#/post/${k.id}`, class: 'small' }, t('看文章'))),
-      h('b', null, k.ref_question || k.title), h('div', { class: 'body small' }, `${k.username}：${k.answer}`), h('div', { class: 'acts' }, btn));
+      h('b', null, k.ref_question || k.title), h('div', { class: 'body small' }, k.username + t('：') + k.answer), h('div', { class: 'acts' }, btn));
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       try { await api(`/api/posts/${k.id}/kb`, { method: 'POST', body: {} }); card.replaceChildren(h('span', { class: 'muted small' }, t('✓ 已收進 AI 資料庫'))); }
