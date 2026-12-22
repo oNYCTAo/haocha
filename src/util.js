@@ -3,8 +3,12 @@ export const CATEGORIES = { guide: '攻略分享', help: '求助', chat: '心得
 export const BUG_TYPES = { wrong: '攻略錯誤', outdated: '攻略過期', app: 'App 問題' };
 export const BUG_STATUS = { open: '待處理', doing: '處理中', fixed: '已修正', rejected: '不處理' };
 
+// message 用繁體中文寫，可以帶 {參數}；回給使用者時會依語言翻譯（見 i18n.js）
 export class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, params) {
+    super(params ? message.replace(/\{(\w+)\}/g, (m, k) => (params[k] != null ? String(params[k]) : m)) : message);
+    this.status = status; this.key = message; this.params = params;
+  }
 }
 
 export function json(data, status = 200, headers = {}) {
@@ -24,19 +28,19 @@ export function today() {
 export function str(v, { min = 0, max = 2000, name = '內容' } = {}) {
   if (typeof v !== 'string') v = v == null ? '' : String(v);
   v = v.replace(/\r\n/g, '\n').trim();
-  if (v.length < min) throw new HttpError(400, min <= 1 ? `請填寫${name}` : `${name}至少要 ${min} 個字`);
-  if (v.length > max) throw new HttpError(400, `${name}最多 ${max} 個字`);
+  if (v.length < min) throw new HttpError(400, min <= 1 ? '請填寫{name}' : '{name}至少要 {min} 個字', { name, min });
+  if (v.length > max) throw new HttpError(400, '{name}最多 {max} 個字', { name, max });
   return v;
 }
 
 export function oneOf(v, obj, name) {
-  if (!Object.prototype.hasOwnProperty.call(obj, v)) throw new HttpError(400, `${name}不正確`);
+  if (!Object.prototype.hasOwnProperty.call(obj, v)) throw new HttpError(400, '{name}不正確', { name });
   return v;
 }
 
 export function int(v, name = 'id') {
   const n = Number(v);
-  if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, `${name}不正確`);
+  if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, '{name}不正確', { name });
   return n;
 }
 
@@ -58,7 +62,7 @@ export async function rateLimit(db, key, limit, windowMs) {
   }
   if (row.count >= limit) {
     const wait = Math.ceil((windowMs - (t - row.window_start)) / 1000);
-    throw new HttpError(429, `太頻繁了，請 ${wait} 秒後再試`);
+    throw new HttpError(429, '太頻繁了，請 {wait} 秒後再試', { wait });
   }
   await db.prepare(`UPDATE rate SET count=count+1 WHERE key=?`).bind(key).run();
 }

@@ -1,3 +1,4 @@
+import { script, tr } from './i18n.js';
 import { BUG_STATUS, BUG_TYPES, CATEGORIES, GAMES, HttpError, int, now, oneOf, rateLimit, str } from './util.js';
 
 const PAGE = 20;
@@ -74,7 +75,7 @@ export async function addReply(env, user, postId, body) {
     env.DB.prepare(`UPDATE posts SET reply_count = reply_count + 1 WHERE id=?`).bind(postId),
   ]);
   await notify(env.DB, exists.user_id, user.id,
-    `${user.username} ${exists.bounty ? '回答了你的懸賞提問' : '回覆了你的文章'}「${short(exists.title)}」`, `#/post/${postId}`);
+    exists.bounty ? '{name} 回答了你的懸賞提問「{title}」' : '{name} 回覆了你的文章「{title}」', { name: user.username, title: short(exists.title) }, `#/post/${postId}`);
   return { ok: true };
 }
 
@@ -133,7 +134,7 @@ export async function setBugStatus(env, postId, body, user) {
   const r = await env.DB.prepare(`UPDATE posts SET bug_status=? WHERE id=? AND category='bug'`).bind(status, postId).run();
   if (!r.meta.changes) throw new HttpError(404, '找不到這筆 Bug 回報');
   const p = await env.DB.prepare(`SELECT user_id, title FROM posts WHERE id=?`).bind(postId).first();
-  await notify(env.DB, p.user_id, user ? user.id : 0, `你回報的「${short(p.title)}」狀態更新為：${BUG_STATUS[status]}`, `#/post/${postId}`);
+  await notify(env.DB, p.user_id, user ? user.id : 0, '你回報的「{title}」狀態更新為：{status}', { title: short(p.title), status: BUG_STATUS[status] }, `#/post/${postId}`);
   return { ok: true, status };
 }
 
@@ -154,15 +155,28 @@ export async function adminOverview(env) {
 
 // ---------- 通知 ----------
 
-export async function notify(db, userId, actorId, text, link) {
+// 通知內容存成 {k: 繁體範本, p: 參數}，讀取時再依語言翻譯
+export async function notify(db, userId, actorId, key, params, link) {
   if (!userId || userId === actorId) return;
   await db.prepare(`INSERT INTO notifications(user_id,text,link,created_at) VALUES(?,?,?,?)`)
-    .bind(userId, text.slice(0, 200), link, now()).run();
+    .bind(userId, JSON.stringify({ k: key, p: params || {} }), link, now()).run();
 }
 
-export async function listNotifications(env, user) {
+function noticeText(text, lang) {
+  if (typeof text === 'string' && text.startsWith('{')) {
+    try {
+      const j = JSON.parse(text);
+      const p = { ...j.p };
+      if (p.status) p.status = tr(lang, p.status);
+      return tr(lang, j.k, p);
+    } catch { /* 舊格式 */ }
+  }
+  return script(lang, text);
+}
+
+export async function listNotifications(env, user, lang) {
   const r = await env.DB.prepare(`SELECT id, text, link, read, created_at FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 50`).bind(user.id).all();
-  return { items: r.results };
+  return { items: r.results.map((n) => ({ ...n, text: noticeText(n.text, lang) })) };
 }
 
 export async function unreadCount(env, user) {
@@ -210,7 +224,7 @@ export async function setBest(env, user, postId, body) {
   }
   await env.DB.prepare(`UPDATE posts SET best_reply_id=?, kb_status=? WHERE id=?`)
     .bind(replyId, replyId && p.bounty ? 'pending' : null, postId).run();
-  if (r) await notify(env.DB, r.user_id, user.id, `你在「${short(p.title)}」的回覆被選為最佳解答！`, `#/post/${postId}`);
+  if (r) await notify(env.DB, r.user_id, user.id, '你在「{title}」的回覆被選為最佳解答！', { title: short(p.title) }, `#/post/${postId}`);
   return { ok: true, best_reply_id: replyId };
 }
 
@@ -235,8 +249,8 @@ export async function addToKb(env, user, postId, origin) {
       .bind(p.game, pageName, '玩家攻略：' + short(question, 40), body.slice(0, 3000), `${origin}/#/post/${postId}`, 'community', day),
     env.DB.prepare(`UPDATE posts SET kb_status='added' WHERE id=?`).bind(postId),
   ]);
-  await notify(env.DB, r.user_id, user.id, `你的回答「${short(question)}」被收進 AI 資料庫了，謝謝你！`, `#/post/${postId}`);
-  await notify(env.DB, p.user_id, user.id, `你的懸賞提問「${short(question)}」有答案了，現在 AI 也答得出來。`, `#/post/${postId}`);
+  await notify(env.DB, r.user_id, user.id, '你的回答「{title}」被收進 AI 資料庫了，謝謝你！', { title: short(question) }, `#/post/${postId}`);
+  await notify(env.DB, p.user_id, user.id, '你的懸賞提問「{title}」有答案了，現在 AI 也答得出來。', { title: short(question) }, `#/post/${postId}`);
   return { ok: true };
 }
 

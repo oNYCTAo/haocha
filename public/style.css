@@ -181,6 +181,11 @@ h2 { font-size: 18px; font-weight: 900; }
 .notice-item { display: block; text-decoration: none; color: inherit; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
 .notice-item.unread { border-color: var(--accent); }
 
+/* 語言 */
+.lang-btn { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 12px; font-weight: 700; cursor: pointer; }
+.lang-btn svg { width: 16px; height: 16px; }
+.lico { width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center; background: var(--navy); color: var(--on-navy); font-weight: 900; font-size: 15px; }
+
 /* 電腦版：螢幕夠寬時，選單移到左邊，內容變寬 */
 @media (min-width: 960px) {
   body { font-size: 16px; }

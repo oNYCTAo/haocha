@@ -5,11 +5,13 @@ import { ask, askStream, aiCheck } from './ai.js';
 import { importStep, kbStatus, searchKb, glossaryHits } from './kb.js';
 import * as forum from './forum.js';
 import { STAGES } from './routes.js';
+import { langOf, normLang, tr } from './i18n.js';
 
 async function handleApi(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
   const method = request.method;
+  const lang = langOf(request);
   await ensureSchema(env.DB);
 
   // 只接受同網站送出的修改請求（防止別的網站冒用登入狀態）
@@ -32,19 +34,19 @@ async function handleApi(request, env, ctx) {
   // --- AI 問答 ---
   if (path === '/api/ask' && method === 'POST') {
     requireUser(user);
-    return json(await ask(env, user, body));
+    return json(await ask(env, user, { ...body, lang: normLang(body.lang || lang) }));
   }
   if (path === '/api/ask/stream' && method === 'POST') {
     requireUser(user);
     await rateLimit(env.DB, `ask:${user.id}`, Number(env.ASK_PER_MINUTE || 8), 60000);
-    return askStream(env, user, body, ctx);
+    return askStream(env, user, { ...body, lang: normLang(body.lang || lang) }, ctx);
   }
 
   // --- 懸賞、最佳解答、檢舉、通知 ---
   if (path === '/api/bounty' && method === 'POST') return json(await forum.createBounty(env, requireUser(user), body));
   if ((m = path.match(/^\/api\/posts\/(\d+)\/best$/)) && method === 'POST') return json(await forum.setBest(env, requireUser(user), m[1], body));
   if (path === '/api/flags' && method === 'POST') return json(await forum.createFlag(env, requireUser(user), body));
-  if (path === '/api/notifications' && method === 'GET') return json(await forum.listNotifications(env, requireUser(user)));
+  if (path === '/api/notifications' && method === 'GET') return json(await forum.listNotifications(env, requireUser(user), lang));
   if (path === '/api/notifications/read' && method === 'POST') return json(await forum.markNotificationsRead(env, requireUser(user)));
   if (path === '/api/search' && method === 'GET') {
     const game = oneOf(url.searchParams.get('game') || 'mc', GAMES, '遊戲');
@@ -85,7 +87,9 @@ async function handleApi(request, env, ctx) {
       const r = await env.DB.prepare(`SELECT stage FROM progress WHERE user_id=? AND game=?`).bind(user.id, game).all();
       done = r.results.map((x) => x.stage);
     }
-    return json({ stages: STAGES[game], done });
+    // 階段名稱依語言翻譯
+    const stages = STAGES[game].map((s) => ({ id: s.id, t: tr(lang, s.t), g: tr(lang, s.g), need: s.need.map((x) => tr(lang, x)), q: tr(lang, s.q) }));
+    return json({ stages, done });
   }
   if (path === '/api/progress' && method === 'POST') {
     requireUser(user);
@@ -118,7 +122,9 @@ async function handleApi(request, env, ctx) {
   }
   if (path === '/api/admin/import' && method === 'POST') {
     requireAdmin(user);
-    return json(await importStep(env, url.origin));
+    const r = await importStep(env, url.origin);
+    if (r.message) r.message = tr(lang, r.message);
+    return json(r);
   }
   if (path === '/api/admin/ai-check' && method === 'GET') {
     requireAdmin(user);
@@ -147,9 +153,10 @@ export default {
       try {
         return await handleApi(request, env, ctx);
       } catch (e) {
-        if (e instanceof HttpError) return json({ error: e.message }, e.status);
+        const lang = langOf(request);
+        if (e instanceof HttpError) return json({ error: tr(lang, e.key || e.message, e.params) }, e.status);
         console.error(e && e.stack || e);
-        return json({ error: '伺服器出了點問題，請稍後再試' }, 500);
+        return json({ error: tr(lang, '伺服器出了點問題，請稍後再試') }, 500);
       }
     }
     return env.ASSETS.fetch(request);

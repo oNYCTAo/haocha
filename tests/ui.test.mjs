@@ -184,6 +184,42 @@ await t('管理後台與 wiki 匯入', async () => {
   await page.getByText(/匯入完成|wiki 資料檔/).waitFor({ timeout: 20000 });
   await shot('10-admin');
 });
+await t('切換成英文：介面和 AI 回答都是英文，重新整理還記得', async () => {
+  await page.locator('#langBtn').click();
+  await page.getByRole('button', { name: /English/ }).click();
+  await page.locator('.tab', { hasText: 'Forum' }).waitFor();
+  await page.goto(BASE + '/#/ask');
+  await page.getByRole('heading', { name: "Don't Starve Together Q&A" }).waitFor();
+  await page.locator('#gameName', { hasText: "Don't Starve" }).waitFor();
+  await page.fill('#askQ', '烹飪鍋怎麼做？');
+  await page.locator('#askQ').press('Enter');
+  await page.locator('.bot .sum', { hasText: 'Test answer: use 4 planks.' }).waitFor({ timeout: 15000 });
+  await page.getByText('about 1 minute (AI estimate)').waitFor();
+  await page.getByText(/^Sources: Don't Starve Wiki/).first().waitFor();
+  await noHScroll();
+  await shot('13-english');
+  await page.reload();
+  await page.locator('.tab', { hasText: 'Home' }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+});
+await t('切換成簡體：介面和 AI 回答都是簡體', async () => {
+  await page.locator('#langBtn').click();
+  await page.getByRole('button', { name: /简体中文/ }).click();
+  await page.locator('.tab', { hasText: '论坛' }).waitFor();
+  await page.goto(BASE + '/#/ask');
+  await page.fill('#askQ', '烹饪锅怎么做？');
+  await page.locator('#askQ').press('Enter');
+  await page.locator('.bot .sum', { hasText: '测试回答：用 4 块木板就能做。' }).waitFor({ timeout: 15000 });
+  await shot('14-hans');
+});
+await t('切回繁體：繁體回答裡沒有簡體字', async () => {
+  await page.locator('#langBtn').click();
+  await page.getByRole('button', { name: /繁體中文/ }).click();
+  await page.locator('.tab', { hasText: '論壇' }).waitFor();
+  await page.fill('#askQ', '烹飪鍋怎麼做？');
+  await page.locator('#askQ').press('Enter');
+  await page.locator('.bot .sum', { hasText: '測試回答：用 4 塊木板就能做。' }).waitFor({ timeout: 15000 });
+});
 await t('登出', async () => {
   await page.goto(BASE + '/#/me');
   await page.getByRole('button', { name: '登出' }).click();

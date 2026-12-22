@@ -6,12 +6,15 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "sync-wiki": "node scripts/sync-wiki.mjs",
-    "test": "node tests/clean.test.mjs"
+    "test": "node tests/clean.test.mjs && node scripts/i18n.mjs --check"
   },
   "devDependencies": {
     "linkedom": "^0.18.15",
     "wrangler": "^4.176.1"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "opencc-js": "^1.4.2"
+  }
 }

@@ -4,6 +4,7 @@ import { GAMES, HttpError, today } from './util.js';
 import { glossaryHits, searchKb, sourceKind } from './kb.js';
 import { GLOSSARY } from './glossary.js';
 import { STAGES } from './routes.js';
+import { normLang, script, toTraditional, tr } from './i18n.js';
 
 const MAX_SOURCE_CHARS = 1400;
 const MAX_TOTAL_CHARS = 5000;
@@ -63,22 +64,28 @@ async function runModel(env, messages, maxTokens, only) {
 // ---------- 提示詞 ----------
 
 const KEYWORD_PROMPT = (game) => `You help search the English ${game === 'mc' ? 'Minecraft Wiki (minecraft.wiki)' : "Don't Starve Wiki (dontstarve.wiki.gg), which covers Don't Starve Together"}.
-The user writes in Chinese. Work out what they are asking about and reply with JSON only:
+The user writes in Chinese or English. Work out what they are asking about and reply with JSON only:
 {"on_topic": true|false, "pages": ["exact English wiki page titles, most relevant first, max 3"], "keywords": ["English search words, max 5"]}
 on_topic is false only if the question has nothing to do with this game.
 Use official English names (e.g. 烹飪鍋 -> "Crock Pot", 工作台 -> "Crafting Table", 鹿角怪 -> "Deerclops", 地獄 -> "The Nether").`;
 
-const VISION_PROMPT = (game) => `This is a screenshot from ${game === 'mc' ? 'Minecraft' : "Don't Starve Together"}.
+const SEEN_LANG = { 'zh-Hant': '用繁體中文一句話描述畫面裡的重點東西', 'zh-Hans': '用简体中文一句话描述画面里的重点东西', en: 'one short English sentence describing the key thing in the picture' };
+const VISION_PROMPT = (game, lang) => `This is a screenshot from ${game === 'mc' ? 'Minecraft' : "Don't Starve Together"}.
 Identify the main item, block, mob, character or structure the player is asking about.
 Reply with JSON only:
-{"on_topic": true|false, "seen": "用繁體中文一句話描述畫面裡的重點東西", "pages": ["exact English wiki page titles, max 3"], "keywords": ["English search words, max 5"]}
+{"on_topic": true|false, "seen": "${SEEN_LANG[lang]}", "pages": ["exact English wiki page titles, max 3"], "keywords": ["English search words, max 5"]}
 on_topic is false if the image is not from this game.`;
 
-const ANSWER_PROMPT = (game) => `你是「好查攻略」App 的 ${GAMES[game]} 攻略助理。
+const LANG_RULE = {
+  'zh-Hant': '3. 全部用繁體中文（台灣用語）回答，不可以出現簡體字。物品、生物名稱第一次出現時，在中文後面用括號附上英文原名。有提供中文譯名時一定要照著用。',
+  'zh-Hans': '3. 全部用简体中文回答，不可以出现繁体字。物品、生物名称第一次出现时，在中文后面用括号附上英文原名。有提供中文译名时一定要照着用（转成简体）。',
+  en: '3. Answer entirely in English, using the official English names from the wiki. Even if the data or the question is in Chinese, write the answer in English. The field labels below (摘要, 時間, 版本, 進度, 出處) must stay exactly as written; only the content after each label is in English. If the data is not enough, output only 找不到.',
+};
+const ANSWER_PROMPT = (game, lang) => `你是「好查攻略」App 的 ${GAMES[game]} 攻略助理。
 規則：
-1. 只能根據 <資料> 裡的內容回答，不可以用自己的記憶補充或猜測。資料可能來自英文 wiki、中文 wiki、官方更新公告或玩家提供；版本差異以官方更新公告為準，中文名稱優先照中文 wiki 的寫法（轉成繁體）。
+1. 只能根據 <資料> 裡的內容回答，不可以用自己的記憶補充或猜測。資料可能來自英文 wiki、中文 wiki、官方更新公告或玩家提供；版本差異以官方更新公告為準，中文名稱優先照中文 wiki 的寫法。
 2. 只回答使用者問的那件事，不要額外介紹其他不相關的東西。
-3. 用繁體中文（台灣用語）。物品、生物名稱第一次出現時，在中文後面用括號附上英文原名。有提供中文譯名時一定要照著用。
+${LANG_RULE[lang]}
 4. 材料要寫出數量；合成表（Recipe grid）要說明怎麼擺。
 5. 資料不夠回答這個問題時，整個回答只輸出三個字：找不到
 回答格式（每個欄位一行，不要用 JSON，不要用 Markdown 粗體或標題）：
@@ -125,11 +132,11 @@ export function parseAnswerText(text) {
     line = line.trim();
     if (!line) continue;
     let m;
-    if ((m = line.match(/^摘要[:：]\s*(.*)$/))) out.summary = m[1];
-    else if ((m = line.match(/^時間[:：]\s*(.*)$/))) out.time = NONE.test(m[1].trim()) ? '' : m[1];
-    else if ((m = line.match(/^版本[:：]\s*(.*)$/))) out.version_note = NONE.test(m[1].trim()) ? '' : m[1];
-    else if ((m = line.match(/^進度[:：]\s*(.*)$/))) out.progress_note = NONE.test(m[1].trim()) ? '' : m[1];
-    else if ((m = line.match(/^出處[:：]\s*(.*)$/))) out.nums = (m[1].match(/\d+/g) || []).map(Number);
+    if ((m = line.match(/^(?:摘要|summary)[:：]\s*(.*)$/i))) out.summary = m[1];
+    else if ((m = line.match(/^(?:時間|time)[:：]\s*(.*)$/i))) out.time = NONE.test(m[1].trim()) ? '' : m[1];
+    else if ((m = line.match(/^(?:版本|version)[:：]\s*(.*)$/i))) out.version_note = NONE.test(m[1].trim()) ? '' : m[1];
+    else if ((m = line.match(/^(?:進度|progress)[:：]\s*(.*)$/i))) out.progress_note = NONE.test(m[1].trim()) ? '' : m[1];
+    else if ((m = line.match(/^(?:出處|sources?)[:：]\s*(.*)$/i))) out.nums = (m[1].match(/\d+/g) || []).map(Number);
     else if ((m = line.match(/^(?:[-•*]|\d+[.、)])\s*(.+)$/))) out.steps.push(m[1]);
     else extra.push(line);
   }
@@ -142,14 +149,14 @@ export function parseAnswerText(text) {
 
 // ---------- 用量 ----------
 
-async function checkQuota(env, user) {
+async function checkQuota(env, user, lang) {
   const day = today();
   const perUser = Number(env.DAILY_AI_LIMIT_PER_USER || 40);
   const total = Number(env.DAILY_AI_LIMIT_TOTAL || 600);
   const mine = await env.DB.prepare(`SELECT ai_count FROM usage WHERE day=? AND user_id=?`).bind(day, user.id).first();
-  if (mine && mine.ai_count >= perUser) return { ok: false, reason: `你今天的 AI 提問次數（${perUser} 次）用完了，先用一般搜尋幫你找。` };
+  if (mine && mine.ai_count >= perUser) return { ok: false, reason: tr(lang, '你今天的 AI 提問次數（{n} 次）用完了，先用一般搜尋幫你找。', { n: perUser }) };
   const all = await env.DB.prepare(`SELECT SUM(ai_count) AS n FROM usage WHERE day=?`).bind(day).first();
-  if (all && all.n >= total) return { ok: false, reason: '今天全站的 AI 額度用完了，先用一般搜尋幫你找。' };
+  if (all && all.n >= total) return { ok: false, reason: tr(lang, '今天全站的 AI 額度用完了，先用一般搜尋幫你找。') };
   return { ok: true };
 }
 
@@ -174,12 +181,12 @@ function sourceName(url, kind) {
   return ['', ''];
 }
 
-function sourceList(chunks) {
+function sourceList(chunks, lang) {
   return chunks.map((c, i) => {
     const kind = sourceKind(c.revid);
     const [source, license] = sourceName(c.url, kind);
     return {
-      n: i + 1, page: c.page, heading: c.heading, url: c.url, fetched: c.fetched,
+      n: i + 1, page: c.page, heading: kind === 'en' ? c.heading : script(lang, c.heading), url: c.url, fetched: c.fetched,
       kind, source, license, community: kind === 'community',
     };
   });
@@ -190,17 +197,20 @@ function dedupeSources(list) {
   return list.filter((s) => { const k = s.page + '|' + s.heading; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-function fallbackAnswer(chunks, reason, plan) {
+function fallbackAnswer(chunks, reason, plan, lang) {
   if (!chunks.length) {
-    return { mode: 'search', found: false, summary: '平台資料裡沒有找到這個問題的答案。', steps: [], notice: reason, sources: [], plan };
+    return { mode: 'search', found: false, summary: tr(lang, '平台資料裡沒有找到這個問題的答案。'), steps: [], notice: reason, sources: [], plan };
   }
   return {
     mode: 'search', found: true,
-    summary: '以下是資料庫裡最相關的段落。',
+    summary: tr(lang, '以下是資料庫裡最相關的段落。'),
     steps: [], notice: reason, plan,
     // 官方公告有著作權，一般搜尋只給連結，不顯示原文
-    excerpts: chunks.slice(0, 3).filter((c) => sourceKind(c.revid) !== 'official').map((c, i) => ({ n: i + 1, page: sourceKind(c.revid) === 'zh' ? '' : c.page, heading: c.heading, text: c.body.slice(0, 500) })),
-    sources: dedupeSources(sourceList(chunks.slice(0, 3))),
+    excerpts: chunks.slice(0, 3).filter((c) => sourceKind(c.revid) !== 'official').map((c, i) => {
+      const en = sourceKind(c.revid) === 'en';
+      return { n: i + 1, page: en ? c.page : '', heading: en ? c.heading : script(lang, c.heading), text: en ? c.body.slice(0, 500) : script(lang, c.body.slice(0, 500)) };
+    }),
+    sources: dedupeSources(sourceList(chunks.slice(0, 3), lang)),
   };
 }
 
@@ -224,23 +234,25 @@ function checkImage(img) {
 // 問答前半段：檢查、找頁面、搜尋。回傳 { done: 結果 } 或 { messages, sources, ... }
 async function prepare(env, user, body) {
   const game = body.game;
+  const lang = normLang(body.lang);
   if (!GAMES[game]) throw new HttpError(400, '遊戲不正確');
   const image = checkImage(body.image);
   let q = typeof body.question === 'string' ? body.question.trim() : '';
-  if (!q && image) q = '這是什麼？要怎麼取得或使用？';
+  if (!q && image) q = tr(lang, '這是什麼？要怎麼取得或使用？');
   if (!q) throw new HttpError(400, '請輸入問題');
   if (q.length > 300) throw new HttpError(400, '問題最多 300 個字');
   const hist = historyMessages(body.history);
-  const glossary = glossaryHits(game, q);
+  // 詞彙表是繁體，簡體的問題先轉成繁體再查
+  const glossary = glossaryHits(game, lang === 'en' ? q : toTraditional(q));
   const usage = [];
   const timing = {};
   let t0 = Date.now();
 
-  const quota = await checkQuota(env, user);
+  const quota = await checkQuota(env, user, lang);
   if (!quota.ok) {
     if (image) return { done: { mode: 'search', found: false, summary: quota.reason, steps: [], sources: [] } };
     const chunks = await searchKb(env, game, { pages: glossary, keywords: [] });
-    return { done: fallbackAnswer(chunks, quota.reason, { pages: glossary, keywords: [] }) };
+    return { done: fallbackAnswer(chunks, quota.reason, { pages: glossary, keywords: [] }, lang) };
   }
   await countUse(env, user);
 
@@ -249,7 +261,7 @@ async function prepare(env, user, body) {
     let r;
     if (image) {
       r = await runModel(env, [
-        { role: 'system', content: VISION_PROMPT(game) },
+        { role: 'system', content: VISION_PROMPT(game, lang) },
         { role: 'user', content: [{ type: 'text', text: q }, { type: 'image_url', image_url: { url: image } }] },
       ], 250, env.MOCK_AI === '1' ? undefined : visionModel(env));
     } else {
@@ -261,18 +273,18 @@ async function prepare(env, user, body) {
     }
     usage.push(r.usage);
     const p = parseJsonLoose(r.text);
-    if (p) plan = { on_topic: p.on_topic !== false, pages: arr(p.pages).map(String), keywords: arr(p.keywords).map(String), seen: typeof p.seen === 'string' ? p.seen.slice(0, 200) : '' };
+    if (p) plan = { on_topic: p.on_topic !== false, pages: arr(p.pages).map(String), keywords: arr(p.keywords).map(String), seen: typeof p.seen === 'string' ? script(lang, p.seen.slice(0, 200)) : '' };
   } catch (e) {
-    if (image) return { done: { mode: 'ai', found: false, summary: 'AI 暫時看不了圖片，請改用文字描述問問看。', steps: [], sources: [] } };
+    if (image) return { done: { mode: 'ai', found: false, summary: tr(lang, 'AI 暫時看不了圖片，請改用文字描述問問看。'), steps: [], sources: [] } };
     const chunks = await searchKb(env, game, { pages: glossary, keywords: [] });
-    return { done: fallbackAnswer(chunks, 'AI 暫時沒有回應，先用一般搜尋幫你找。', { pages: glossary, keywords: [] }) };
+    return { done: fallbackAnswer(chunks, tr(lang, 'AI 暫時沒有回應，先用一般搜尋幫你找。'), { pages: glossary, keywords: [] }, lang) };
   }
   timing.keywords = Date.now() - t0; t0 = Date.now();
 
   if (!plan.on_topic && !glossary.length) {
     return { done: {
       mode: 'ai', found: false, off_topic: true,
-      summary: image ? `這張圖看起來不是${GAMES[game]}的畫面，可以換一張試試。` : `這個問題好像跟${GAMES[game]}無關，我只能回答遊戲攻略喔。`,
+      summary: image ? tr(lang, '這張圖看起來不是{game}的畫面，可以換一張試試。', { game: GAMES[game] }) : tr(lang, '這個問題好像跟{game}無關，我只能回答遊戲攻略喔。', { game: GAMES[game] }),
       steps: [], sources: [], seen: plan.seen,
     } };
   }
@@ -281,7 +293,7 @@ async function prepare(env, user, body) {
   const keywords = plan.keywords.slice(0, 5);
   const chunks = await searchKb(env, game, { pages, keywords });
   timing.search = Date.now() - t0;
-  if (!chunks.length) return { done: { ...fallbackAnswer([], '', { pages, keywords }), mode: 'ai', seen: plan.seen } };
+  if (!chunks.length) return { done: { ...fallbackAnswer([], '', { pages, keywords }, lang), mode: 'ai', seen: plan.seen } };
 
   let total = 0;
   const used = [];
@@ -293,29 +305,33 @@ async function prepare(env, user, body) {
   }
   const label = { en: '英文 wiki', zh: '中文 wiki', official: '官方更新公告', community: '玩家提供' };
   const data = used.map((c, i) => `[${i + 1}]（${label[sourceKind(c.revid)]}）${c.page}${c.heading ? ' > ' + c.heading : ''}\n${c.body}`).join('\n\n');
-  const hints = nameHints(game, data);
+  const hints = lang === 'en' ? '' : nameHints(game, data);
   const prog = await progressText(env, user, game);
   const userMsg = `<資料>\n${data}\n</資料>\n` +
     (hints ? `\n中文譯名（請照這個翻）：${hints}\n` : '') +
     (prog ? `\n玩家目前的通關進度：${prog}\n` : '') +
     (plan.seen ? `\n玩家上傳的截圖內容：${plan.seen}\n` : '') +
-    `\n問題：${q}`;
+    `\n問題：${q}` + (lang === 'en' ? '\n\n(Answer in English.)' : '');
   return {
-    game, q, usage, timing, seen: plan.seen,
+    game, q, lang, usage, timing, seen: plan.seen,
     plan: { pages, keywords },
-    sources: sourceList(used),
-    messages: [{ role: 'system', content: ANSWER_PROMPT(game) }, ...hist, { role: 'user', content: userMsg }],
+    sources: sourceList(used, lang),
+    messages: [{ role: 'system', content: ANSWER_PROMPT(game, lang) }, ...hist, { role: 'user', content: userMsg }],
   };
 }
 
 function finish(prep, text, model) {
+  const L = prep.lang;
   const a = parseAnswerText(text);
+  // 不管 AI 寫了繁體還是簡體，都轉成使用者選的字體
+  for (const k of ['summary', 'time', 'version_note', 'progress_note']) a[k] = script(L, a[k]);
+  a.steps = a.steps.map((x) => script(L, x));
   const all = prep.sources;
   const nums = a.nums.filter((n) => n >= 1 && n <= all.length);
   return {
     mode: 'ai',
     found: a.found,
-    summary: a.found ? a.summary : '平台資料裡沒有找到這個問題的答案。',
+    summary: a.found ? a.summary : tr(L, '平台資料裡沒有找到這個問題的答案。'),
     steps: a.found ? a.steps : [],
     time: a.found ? a.time : '',
     version_note: a.found ? a.version_note : '',
@@ -338,7 +354,7 @@ export async function ask(env, user, body, opts = {}) {
     prep.timing.answer = Date.now() - t0;
     return finish(prep, r.text, r.model);
   } catch (e) {
-    return { mode: 'ai', found: false, summary: 'AI 暫時沒有回應，請再試一次。', steps: [], sources: [], plan: prep.plan };
+    return { mode: 'ai', found: false, summary: tr(prep.lang, 'AI 暫時沒有回應，請再試一次。'), steps: [], sources: [], plan: prep.plan };
   }
 }
 
@@ -349,31 +365,32 @@ export function askStream(env, user, body, ctx) {
   const enc = new TextEncoder();
   const send = (event, data) => writer.write(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
 
+  const lang = normLang(body.lang);
   const work = (async () => {
     try {
-      await send('status', { text: body.image ? '正在看你的截圖…' : '正在查 wiki 攻略…' });
+      await send('status', { text: tr(lang, body.image ? '正在看你的截圖…' : '正在查 wiki 攻略…') });
       const prep = await prepare(env, user, body);
       if (prep.done) { await send('done', prep.done); return; }
-      if (prep.seen) await send('status', { text: `看到了：${prep.seen}` });
+      if (prep.seen) await send('status', { text: tr(lang, '看到了：{x}', { x: prep.seen }) });
       await send('sources', { sources: prep.sources });
       let text = '';
       let model = '';
       const t0 = Date.now();
       try {
-        ({ text, model } = await streamModel(env, prep.messages, 700, (delta) => send('delta', { text: delta }),
-          () => send('status', { text: 'AI 正在整理答案…' })));
+        ({ text, model } = await streamModel(env, prep.messages, 700, (delta) => send('delta', { text: script(lang, delta) }),
+          () => send('status', { text: tr(lang, 'AI 正在整理答案…') })));
       } catch (e) {
         console.error('stream error', e && e.message);
         await send('reset', {});
         const r = await runModel(env, prep.messages, 700).catch(() => null);
-        if (!r) { await send('done', { mode: 'ai', found: false, summary: 'AI 暫時沒有回應，請再試一次。', steps: [], sources: [] }); return; }
+        if (!r) { await send('done', { mode: 'ai', found: false, summary: tr(lang, 'AI 暫時沒有回應，請再試一次。'), steps: [], sources: [] }); return; }
         text = r.text; model = r.model;
-        await send('delta', { text });
+        await send('delta', { text: script(lang, text) });
       }
       prep.timing.answer = Date.now() - t0;
       await send('done', finish(prep, text, model));
     } catch (e) {
-      const msg = e instanceof HttpError ? e.message : '伺服器出了點問題，請稍後再試';
+      const msg = e instanceof HttpError ? tr(lang, e.key || e.message, e.params) : tr(lang, '伺服器出了點問題，請稍後再試');
       if (!(e instanceof HttpError)) console.error(e && e.stack || e);
       await send('error', { error: msg }).catch(() => {});
     } finally {
@@ -465,14 +482,18 @@ function mockAi(messages) {
   if (sys.startsWith('You help search') || sys.startsWith('This is a screenshot')) {
     if (/天氣|股票|作業/.test(user)) return { text: '{"on_topic": false, "pages": [], "keywords": []}', model: 'mock' };
     if (/冷門|不存在的東西/.test(user)) return { text: '{"on_topic": true, "pages": ["Nonexistent Thing"], "keywords": ["zzzz"]}', model: 'mock' };
-    const seen = sys.startsWith('This is a screenshot') ? ', "seen": "一個工作台"' : '';
+    const seen = sys.startsWith('This is a screenshot') ? (sys.includes('English sentence') ? ', "seen": "a crafting table"' : ', "seen": "一个工作台"') : '';
     return { text: `{"on_topic": true, "pages": [], "keywords": ["crafting"]${seen}}`, model: 'mock' };
   }
   const hasData = /\[1\]/.test(user);
+  // 故意混用簡體字，測試會檢查有沒有轉成使用者選的字體
+  if (/Answer entirely in English/.test(sys)) {
+    return { text: hasData ? 'Summary: Test answer: use 4 planks.\n- Turn logs into planks\n- Fill the 2×2 grid with planks\nTime: about 1 minute\nVersion: none\nProgress: none\nSources: 1' : '找不到', model: 'mock' };
+  }
   const prog = /通關進度/.test(user) ? '進度：你已經完成第一天，可以接著準備食物。' : '進度：無';
   return {
     text: hasData
-      ? `摘要：測試回答：用 4 塊木板就能做。\n- 把原木做成木板\n- 2×2 放滿木板\n時間：約 1 分鐘\n版本：無\n${prog}\n出處：1`
+      ? `摘要：测试回答：用 4 块木板就能做。\n- 把原木做成木板\n- 2×2 放满木板\n時間：約 1 分鐘\n版本：無\n${prog}\n出處：1`
       : '找不到',
     model: 'mock',
   };
