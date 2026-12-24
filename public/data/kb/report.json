@@ -1,11 +1,11 @@
 {
- "started": "2026-12-23T19:38:29.583Z",
+ "started": "2026-12-24T19:35:30.422Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 31,
-    "kept": 209,
+    "fetched": 66,
+    "kept": 174,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -81,6 +81,6 @@
    }
   }
  },
- "finished": "2026-12-23T19:40:26.798Z",
- "version": "335dbafbfdbf"
+ "finished": "2026-12-24T19:37:53.012Z",
+ "version": "83d7a9c80552"
 }
