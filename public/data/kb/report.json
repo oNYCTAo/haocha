@@ -1,11 +1,11 @@
 {
- "started": "2026-12-25T19:35:54.930Z",
+ "started": "2026-12-26T19:27:46.206Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 33,
-    "kept": 207,
+    "fetched": 18,
+    "kept": 222,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -28,8 +28,8 @@
    },
    "zh": {
     "pages": 240,
-    "fetched": 9,
-    "kept": 231,
+    "fetched": 16,
+    "kept": 224,
     "failed": [],
     "license": "CC BY-NC-SA 3.0"
    }
@@ -37,8 +37,8 @@
   "dst": {
    "en": {
     "pages": 238,
-    "fetched": 17,
-    "kept": 221,
+    "fetched": 0,
+    "kept": 238,
     "missing": [
      "Bee Keeper Hat",
      "Tomaroot"
@@ -81,6 +81,6 @@
    }
   }
  },
- "finished": "2026-12-25T19:38:10.737Z",
- "version": "00a415ed144e"
+ "finished": "2026-12-26T19:29:33.934Z",
+ "version": "85c0ac8e0816"
 }
