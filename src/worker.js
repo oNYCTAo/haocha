@@ -40,7 +40,12 @@ async function handleApi(request, env, ctx) {
   }
   if (path === '/api/ask/stream' && method === 'POST') {
     requireUser(user);
-    await rateLimit(env.DB, `ask:${user.id}`, Number(env.ASK_PER_MINUTE || 8), 60000);
+    try {
+      await rateLimit(env.DB, `ask:${user.id}`, Number(env.ASK_PER_MINUTE || 8), 60000);
+    } catch (e) {
+      if (e instanceof HttpError) throw e; // 真的問太快才擋；記錄寫不進去時照樣回答
+      console.error('ask rate', e && e.message);
+    }
     return askStream(env, user, { ...body, lang: normLang(body.lang || lang) }, ctx);
   }
 
@@ -187,11 +192,12 @@ export default {
     return env.ASSETS.fetch(request);
   },
 
-  // 每 5 分鐘自動檢查有沒有新的 wiki 資料要匯入
+  // 每分鐘自動檢查有沒有新的 wiki 資料要匯入
   async scheduled(event, env, ctx) {
     await ensureSchema(env.DB);
     const origin = env.SITE_ORIGIN || 'https://haocha.local';
-    await importStep(env, origin); // 免費方案每次呼叫的資料庫次數有限，一次做一小步
-
+    // 台灣時間早上 8 點到下午 2 點（UTC 0–5 點）不匯入，把剛重置的每日額度留給使用者
+    if (new Date(event.scheduledTime || Date.now()).getUTCHours() < 6) return;
+    await importStep(env, origin); // 免費方案每次呼叫的運算時間有限，一次做一小步
   },
 };

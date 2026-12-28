@@ -78,7 +78,7 @@ await t('不是 JSON 的請求會被擋', async () => {
 console.log('wiki 資料匯入與搜尋');
 await t('管理員可以匯入 wiki 資料', async () => {
   let r;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 300; i++) {
     r = await admin('/api/admin/import', { method: 'POST', body: {} });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     if (r.data.done) break;

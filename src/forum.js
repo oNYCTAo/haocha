@@ -1,5 +1,6 @@
 import { script, tr } from './i18n.js';
 import { BUG_STATUS, BUG_TYPES, CATEGORIES, GAMES, HttpError, int, now, oneOf, rateLimit, str } from './util.js';
+import { deletePage } from './kb.js';
 
 const PAGE = 20;
 
@@ -257,7 +258,7 @@ export async function addToKb(env, user, postId, origin) {
   const body = `Q: ${question}\nA: ${r.body}\n(玩家 ${r.username} 提供)\nKeywords: ${words.join(', ')}`;
   const day = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
   await env.DB.batch([
-    env.DB.prepare(`DELETE FROM kb WHERE game=? AND url=?`).bind(p.game, `${origin}/#/post/${postId}`),
+    deletePage(env.DB, p.game, 'Community', `${origin}/#/post/${postId}`),
     env.DB.prepare(`INSERT INTO kb(game,page,heading,body,url,revid,fetched) VALUES(?,?,?,?,?,?,?)`)
       .bind(p.game, pageName, '玩家攻略：' + short(question, 40), body.slice(0, 3000), `${origin}/#/post/${postId}`, 'community', day),
     env.DB.prepare(`UPDATE posts SET kb_status='added' WHERE id=?`).bind(postId),

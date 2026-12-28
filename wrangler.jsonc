@@ -13,7 +13,7 @@
     { "binding": "DB", "database_name": "haocha-db" }
   ],
   "ai": { "binding": "AI" },
-  "triggers": { "crons": ["*/5 * * * *"] },
+  "triggers": { "crons": ["* * * * *"] },
   "vars": {
     "AI_MODELS": "@cf/openai/gpt-oss-20b,@cf/meta/llama-4-scout-17b-16e-instruct",
     "DAILY_AI_LIMIT_PER_USER": "30",
