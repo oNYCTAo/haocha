@@ -299,7 +299,9 @@ await t('發文可以附截圖', async () => {
   await page.locator('.attach img').waitFor();
   await page.getByRole('button', { name: '發表' }).click();
   await page.locator('.postimg img').waitFor();
-  assert.ok(await page.locator('.postimg img').evaluate((img) => img.complete && img.naturalWidth > 0), '圖片有顯示出來');
+  const loaded = await page.locator('.postimg img').evaluate((img) => img.complete ? img.naturalWidth > 0
+    : new Promise((ok) => { img.onload = () => ok(true); img.onerror = () => ok(false); }));
+  assert.ok(loaded, '圖片有顯示出來');
 });
 await t('登出', async () => {
   await page.goto(BASE + '/#/me');
