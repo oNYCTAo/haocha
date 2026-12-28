@@ -888,7 +888,6 @@ export default {
   '金鏈甲': 'Gold Chainmail',
   '金護脛': 'Gold Greaves',
   '抓鉤': 'Grappling Hook',
-  '烈焰箭': 'Flaming Arrow',
   '木箭': 'Wooden Arrow',
   '弱效治療藥水': 'Lesser Healing Potion',
   '治療藥水': 'Healing Potion',

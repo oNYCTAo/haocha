@@ -493,7 +493,7 @@ export const STAGES = {
         '要在天亮前打完，不然牠會飛走。',
         '血量一半以下會進入第二階段，衝得更快。',
       ],
-      make: [['suspicious_eye', 1], ['flaming_arrow', 100]],
+      make: [['suspicious_eye', 1], ['wood_arrow', 100]],
       src: [
         ["Eye of Cthulhu","https://terraria.wiki.gg/wiki/Eye_of_Cthulhu","克苏鲁之眼","https://terraria.wiki.gg/zh/wiki/%E5%85%8B%E8%8B%8F%E9%B2%81%E4%B9%8B%E7%9C%BC"],
         ["Suspicious Looking Eye","https://terraria.wiki.gg/wiki/Suspicious_Looking_Eye","可疑眼球","https://terraria.wiki.gg/zh/wiki/%E5%8F%AF%E7%96%91%E7%9C%BC%E7%90%83"],

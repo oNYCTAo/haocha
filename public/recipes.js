@@ -204,7 +204,6 @@ export const RECIPES = {
     gold_chainmail: { n: '金鏈甲', out: 1, in: { gold_bar: 30 } },
     gold_greaves: { n: '金護脛', out: 1, in: { gold_bar: 25 } },
     grappling_hook: { n: '抓鉤', out: 1, in: { chain: 3, hook: 1 } },
-    flaming_arrow: { n: '烈焰箭', out: 10, in: { wood_arrow: 10, wood_torch: 1 } },
     wood_arrow: { n: '木箭', out: 25, in: { wood: 1, stone: 1 } },
     lesser_healing: { n: '弱效治療藥水', out: 2, in: { mushroom: 1, gel: 2, bottle: 2 } },
     healing_potion: { n: '治療藥水', out: 1, in: { lesser_healing: 2, glowing_mushroom: 1 } },
