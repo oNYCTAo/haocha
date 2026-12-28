@@ -1,11 +1,11 @@
 {
- "started": "2026-12-28T18:12:01.414Z",
+ "started": "2026-12-28T19:39:17.789Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 2,
-    "kept": 238,
+    "fetched": 1,
+    "kept": 239,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -28,8 +28,8 @@
    },
    "zh": {
     "pages": 240,
-    "fetched": 0,
-    "kept": 240,
+    "fetched": 1,
+    "kept": 239,
     "failed": [],
     "license": "CC BY-NC-SA 3.0"
    }
@@ -83,8 +83,8 @@
   "ter": {
    "en": {
     "pages": 239,
-    "fetched": 239,
-    "kept": 0,
+    "fetched": 1,
+    "kept": 238,
     "missing": [
      "Guide:Bosses",
      "Guide:Hardmode",
@@ -103,8 +103,8 @@
    },
    "zh": {
     "pages": 238,
-    "fetched": 238,
-    "kept": 0,
+    "fetched": 0,
+    "kept": 238,
     "failed": [],
     "license": "CC BY-NC-SA 4.0"
    }
@@ -112,8 +112,8 @@
   "sdv": {
    "en": {
     "pages": 269,
-    "fetched": 269,
-    "kept": 0,
+    "fetched": 0,
+    "kept": 269,
     "missing": [
      "Farm Buildings",
      "Mining Strategy",
@@ -141,13 +141,13 @@
    },
    "zh": {
     "pages": 269,
-    "fetched": 269,
-    "kept": 0,
+    "fetched": 0,
+    "kept": 269,
     "failed": [],
     "license": "知识共享署名-非商业性使用-相同方式共享"
    }
   }
  },
- "finished": "2026-12-28T18:22:44.994Z",
- "version": "042c2d70db0a"
+ "finished": "2026-12-28T19:40:26.216Z",
+ "version": "ef965460f7b9"
 }
