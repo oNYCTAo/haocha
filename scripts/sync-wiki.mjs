@@ -1,7 +1,7 @@
 // 從各個攻略來源抓資料，整理成 public/data/kb/ 底下的資料檔。
 // 來源：英文 wiki、中文 wiki、官方更新公告。
 // 在 GitHub Actions 每天自動執行；只有內容有更新的頁面才會重新抓。
-// 用法：node scripts/sync-wiki.mjs [--only mc|dst] [--limit 5]
+// 用法：node scripts/sync-wiki.mjs [--only mc|dst|ter|sdv] [--limit 5]
 import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
@@ -278,7 +278,7 @@ const written = new Set();
 const groups = { en: [], official: [], zh: [] }; // 匯入順序：英文 → 官方 → 中文
 for (const game of Object.keys(CONFIG)) {
   const cfg = CONFIG[game];
-  manifest.sources[game] = [{ name: cfg.name, wiki: cfg.base, license: cfg.license }];
+  manifest.sources[game] = [{ name: cfg.name, wiki: cfg.base, license: cfg.license || '' }];
   if (cfg.zh) manifest.sources[game].push({ name: cfg.zh.name, wiki: cfg.zh.base, license: cfg.zh.license || '' });
   if (cfg.official) manifest.sources[game].push({ name: cfg.official.name, wiki: cfg.official.link || '', license: '官方公告' });
   if (!games.includes(game)) {
@@ -304,7 +304,7 @@ for (const game of Object.keys(CONFIG)) {
 }
 manifest.files = [...groups.en, ...groups.official, ...groups.zh];
 for (const f of await readdir(OUT)) {
-  if (/^(mc|dst)-.*\.json$/.test(f) && !written.has(f)) await unlink(new URL(f, OUT));
+  if (/^[a-z]+-(en|zh|official)-\d+\.json$/.test(f) && !written.has(f)) await unlink(new URL(f, OUT));
 }
 
 // 版本號 = 所有資料的雜湊，內容沒變版本號就不變
