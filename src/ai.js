@@ -19,11 +19,12 @@ const visionModel = (env) => env.VISION_MODEL || '@cf/meta/llama-4-scout-17b-16e
 const isReasoning = (m) => /gemma-4|glm|gpt-oss|qwen3/.test(m);
 const CACHE_DAYS = 3;
 
-// 推理模型可以設定「想多久」；想得越久越花額度。預設 low（簡單攻略問題就夠用）
+// 推理模型可以設定「想多久」。實測 low 太容易回「找不到」，所以預設不設定（用模型預設值）；
+// 要省額度可以在 wrangler.jsonc 設 REASONING_EFFORT
 function modelOptions(env, m, messages, maxTokens) {
   const opt = { messages, max_tokens: maxTokens, temperature: 0.2 };
   if (isReasoning(m)) {
-    const effort = env.REASONING_EFFORT === undefined ? 'low' : env.REASONING_EFFORT;
+    const effort = env.REASONING_EFFORT || '';
     opt.max_tokens = maxTokens * (effort === 'low' ? 2 : 3);
     if (effort && /gpt-oss/.test(m)) opt.reasoning = { effort };
   }
