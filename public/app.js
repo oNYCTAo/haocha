@@ -20,7 +20,7 @@ const WIKI = {
   mc: { name: 'Minecraft Wiki', url: 'https://minecraft.wiki/', license: 'CC BY-NC-SA 3.0', zh: '中文 Minecraft Wiki', zhUrl: 'https://zh.minecraft.wiki/', official: 'Minecraft 官方更新日誌' },
   dst: { name: "Don't Starve Wiki", url: 'https://dontstarve.wiki.gg/', license: 'CC BY-SA 4.0', zh: '饑荒中文 Wiki', zhUrl: 'https://dontstarve.wiki.gg/zh/', official: '饑荒聯機版官方更新公告' },
   ter: { name: 'Terraria Wiki', url: 'https://terraria.wiki.gg/', license: 'CC BY-NC-SA 4.0', zh: '泰拉瑞亞中文 Wiki', zhUrl: 'https://terraria.wiki.gg/zh/', official: '泰拉瑞亞官方更新公告' },
-  sdv: { name: 'Stardew Valley Wiki', url: 'https://stardewvalleywiki.com/', license: 'CC BY-NC-SA 3.0', zh: '星露谷物語中文 Wiki', zhUrl: 'https://zh.stardewvalleywiki.com/', official: '星露谷物語官方更新公告' },
+  sdv: { name: 'Stardew Valley Wiki', url: 'https://stardewvalleywiki.com/', license: 'CC BY-NC-SA', zh: '星露谷物語中文 Wiki', zhUrl: 'https://zh.stardewvalleywiki.com/', official: '星露谷物語官方更新公告' },
 };
 
 function emptyChats() { return Object.fromEntries(Object.keys(GAMES).map((g) => [g, []])); }
@@ -1307,7 +1307,7 @@ async function viewAdmin(out) {
       ...(kb.games || []).map((x) => h('div', null, t('{game}：{p} 頁，{c} 段', { game: gname(x.game), p: x.pages, c: x.chunks }))));
   };
   drawKb(d.kb);
-  const log = h('p', { class: 'muted small', style: 'margin:0' }, t('網站每 5 分鐘會自動匯入新的 wiki 資料，也可以按下面的按鈕馬上匯入。'));
+  const log = h('p', { class: 'muted small', style: 'margin:0' }, t('網站每分鐘會自動匯入一小部分新的 wiki 資料，也可以按下面的按鈕馬上匯入。'));
   const btn = h('button', { class: 'btn block', type: 'button' }, t('立即匯入 wiki 資料'));
   btn.addEventListener('click', async () => {
     btn.disabled = true;

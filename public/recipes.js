@@ -191,7 +191,7 @@ export const RECIPES = {
     hellstone_bar: { n: '獄石錠', out: 1, in: { hellstone: 3, obsidian: 1 } },
     mythril_bar: { n: '秘銀錠', out: 1, in: { mythril_ore: 4 } },
     iron_anvil: { n: '鐵砧', e: "Iron Anvil", out: 1, in: { iron_bar: 5 } },
-    chain: { n: '鏈條', out: 10, in: { iron_bar: 1 } },
+    chain: { n: '鏈條', out: 15, in: { iron_bar: 1 } },
     glass: { n: '玻璃', out: 1, in: { sand: 2 } },
     bottle: { n: '玻璃瓶', out: 2, in: { glass: 1 } },
     silk: { n: '絲綢', out: 1, in: { cobweb: 7 } },

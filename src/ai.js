@@ -208,9 +208,12 @@ async function checkQuota(env, user, lang) {
 }
 
 async function countUse(env, user) {
-  await env.DB.prepare(
-    `INSERT INTO usage(day,user_id,ai_count) VALUES(?,?,1) ON CONFLICT(day,user_id) DO UPDATE SET ai_count=ai_count+1`
-  ).bind(today(), user.id).run();
+  // 記次數失敗（例如資料庫當天的寫入額度用完）時照樣回答，不要讓提問整個失敗
+  try {
+    await env.DB.prepare(
+      `INSERT INTO usage(day,user_id,ai_count) VALUES(?,?,1) ON CONFLICT(day,user_id) DO UPDATE SET ai_count=ai_count+1`
+    ).bind(today(), user.id).run();
+  } catch (e) { console.error('count use', e && e.message); }
 }
 
 // 每個來源的名稱和授權
@@ -222,8 +225,8 @@ const SOURCES = [
   [/^https:\/\/(feedback|www)\.minecraft\.net\//, 'Minecraft 官方更新日誌', '官方公告'],
   [/^https:\/\/terraria\.wiki\.gg\/zh\//, '泰拉瑞亞中文 Wiki', 'CC BY-NC-SA 4.0'],
   [/^https:\/\/terraria\.wiki\.gg\//, 'Terraria Wiki', 'CC BY-NC-SA 4.0'],
-  [/^https:\/\/zh\.stardewvalleywiki\.com\//, '星露谷物語中文 Wiki', 'CC BY-NC-SA 3.0'],
-  [/^https:\/\/(www\.)?stardewvalleywiki\.com\//, 'Stardew Valley Wiki', 'CC BY-NC-SA 3.0'],
+  [/^https:\/\/zh\.stardewvalleywiki\.com\//, '星露谷物語中文 Wiki', 'CC BY-NC-SA'],
+  [/^https:\/\/(www\.)?stardewvalleywiki\.com\//, 'Stardew Valley Wiki', 'CC BY-NC-SA'],
   [/^https:\/\/(store\.steampowered|steamcommunity)\.com\//, '官方更新公告（Steam）', '官方公告'],
 ];
 function sourceName(url, kind) {

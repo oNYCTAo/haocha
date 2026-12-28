@@ -208,7 +208,7 @@ export default {
   '尚未匯入': 'not imported yet',
   '最後抓取：{d}': 'Last fetched: {d}',
   '{game}：{p} 頁，{c} 段': '{game}: {p} pages, {c} sections',
-  '網站每 5 分鐘會自動匯入新的 wiki 資料，也可以按下面的按鈕馬上匯入。': 'The site imports new wiki data every 5 minutes. You can also import now with the button below.',
+  '網站每分鐘會自動匯入一小部分新的 wiki 資料，也可以按下面的按鈕馬上匯入。': 'The site imports new wiki data every minute, a little at a time. You can also import now with the button below.',
   '立即匯入 wiki 資料': 'Import wiki data now',
   '匯入完成！': 'Import finished!',
   '匯入中…（檔案 {f}/{n}，更新 {c} 頁）': 'Importing… (file {f}/{n}, {c} pages updated)',

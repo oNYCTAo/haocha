@@ -42,7 +42,7 @@ async function t(name, fn) {
 const admin = client(), asker = client(), helper = client();
 await t('準備帳號與測試資料', async () => {
   assert.equal((await admin('/api/register', { method: 'POST', body: { username: 'boss' + run, password: 'secret123' } })).data.user.role, 'admin');
-  for (let i = 0; i < 20; i++) { if ((await admin('/api/admin/import', { method: 'POST', body: {} })).data.done) break; }
+  for (let i = 0; i < 300; i++) { if ((await admin('/api/admin/import', { method: 'POST', body: {} })).data.done) break; }
   assert.equal((await asker('/api/register', { method: 'POST', body: { username: 'ask' + run, password: 'secret123' } })).status, 200);
   assert.equal((await helper('/api/register', { method: 'POST', body: { username: 'help' + run, password: 'secret123' } })).status, 200);
 });

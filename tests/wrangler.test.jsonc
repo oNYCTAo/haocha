@@ -12,7 +12,7 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "haocha-db" }
   ],
-  "triggers": { "crons": ["*/5 * * * *"] },
+  "triggers": { "crons": ["* * * * *"] },
   "vars": {
     "AI_MODELS": "@cf/google/gemma-4-26b-a4b-it,@cf/qwen/qwen3-30b-a3b-fp8,@cf/zai-org/glm-4.7-flash,@cf/meta/llama-3.1-8b-instruct",
     "DAILY_AI_LIMIT_PER_USER": "10", "MOCK_AI": "1", "ASK_PER_MINUTE": "30",

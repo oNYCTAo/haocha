@@ -79,7 +79,7 @@ async function startSession(env, request, user) {
 
 export async function register(env, request, body) {
   const ip = request.headers.get('cf-connecting-ip') || 'local';
-  await rateLimit(env.DB, `reg:${ip}`, 20, 3600000);
+  await rateLimit(env.DB, `reg:${ip}`, 100, 3600000); // 全班用同一個學校網路註冊時，看起來是同一個 IP
   const username = checkUsername(body.username);
   const password = checkPassword(body.password);
   const exists = await env.DB.prepare(`SELECT id FROM users WHERE username=?`).bind(username).first();

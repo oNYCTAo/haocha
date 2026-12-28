@@ -432,6 +432,8 @@ export const STAGES = {
       ],
       make: [['wood_torch', 10], ['work_bench', 1], ['wood_door', 1], ['wood_table', 1], ['wood_chair', 1]],
       src: [
+        ["Guide:Getting started","https://terraria.wiki.gg/wiki/Guide:Getting_started","Guide:入门","https://terraria.wiki.gg/zh/wiki/Guide:%E5%85%A5%E9%97%A8"],
+        ["House","https://terraria.wiki.gg/wiki/House","房屋","https://terraria.wiki.gg/zh/wiki/%E6%88%BF%E5%B1%8B"],
       ],
     },
     {
@@ -450,6 +452,9 @@ export const STAGES = {
       ],
       make: [['furnace', 1], ['iron_anvil', 1], ['iron_pickaxe', 1], ['wood_chest', 2]],
       src: [
+        ["Furnace","https://terraria.wiki.gg/wiki/Furnace","熔炉","https://terraria.wiki.gg/zh/wiki/%E7%86%94%E7%82%89"],
+        ["Iron Pickaxe","https://terraria.wiki.gg/wiki/Iron_Pickaxe","铁镐","https://terraria.wiki.gg/zh/wiki/%E9%93%81%E9%95%90"],
+        ["NPCs","https://terraria.wiki.gg/wiki/NPCs","NPC","https://terraria.wiki.gg/zh/wiki/NPC"],
       ],
     },
     {
@@ -467,6 +472,8 @@ export const STAGES = {
       ],
       make: [['grappling_hook', 1], ['gold_pickaxe', 1], ['lesser_healing', 4]],
       src: [
+        ["Life Crystal","https://terraria.wiki.gg/wiki/Life_Crystal","生命水晶","https://terraria.wiki.gg/zh/wiki/%E7%94%9F%E5%91%BD%E6%B0%B4%E6%99%B6"],
+        ["Gold armor","https://terraria.wiki.gg/wiki/Gold_armor","金盔甲","https://terraria.wiki.gg/zh/wiki/%E9%87%91%E7%9B%94%E7%94%B2"],
       ],
     },
     {
@@ -483,6 +490,8 @@ export const STAGES = {
       ],
       make: [['suspicious_eye', 1], ['flaming_arrow', 100]],
       src: [
+        ["Eye of Cthulhu","https://terraria.wiki.gg/wiki/Eye_of_Cthulhu","克苏鲁之眼","https://terraria.wiki.gg/zh/wiki/%E5%85%8B%E8%8B%8F%E9%B2%81%E4%B9%8B%E7%9C%BC"],
+        ["Suspicious Looking Eye","https://terraria.wiki.gg/wiki/Suspicious_Looking_Eye","可疑眼球","https://terraria.wiki.gg/zh/wiki/%E5%8F%AF%E7%96%91%E7%9C%BC%E7%90%83"],
       ],
     },
     {
@@ -499,6 +508,10 @@ export const STAGES = {
       ],
       make: [['nightmare_pickaxe', 1], ['worm_food', 1]],
       src: [
+        ["Eater of Worlds","https://terraria.wiki.gg/wiki/Eater_of_Worlds","世界吞噬怪","https://terraria.wiki.gg/zh/wiki/%E4%B8%96%E7%95%8C%E5%90%9E%E5%99%AC%E6%80%AA"],
+        ["Brain of Cthulhu","https://terraria.wiki.gg/wiki/Brain_of_Cthulhu","克苏鲁之脑","https://terraria.wiki.gg/zh/wiki/%E5%85%8B%E8%8B%8F%E9%B2%81%E4%B9%8B%E8%84%91"],
+        ["Shadow Orb","https://terraria.wiki.gg/wiki/Shadow_Orb","暗影珠","https://terraria.wiki.gg/zh/wiki/%E6%9A%97%E5%BD%B1%E7%8F%A0"],
+        ["Nightmare Pickaxe","https://terraria.wiki.gg/wiki/Nightmare_Pickaxe","梦魇镐","https://terraria.wiki.gg/zh/wiki/%E6%A2%A6%E9%AD%87%E9%95%90"],
       ],
     },
     {
@@ -515,6 +528,10 @@ export const STAGES = {
       ],
       make: [['healing_potion', 5]],
       src: [
+        ["Skeletron","https://terraria.wiki.gg/wiki/Skeletron","骷髅王","https://terraria.wiki.gg/zh/wiki/%E9%AA%B7%E9%AB%85%E7%8E%8B"],
+        ["Dungeon","https://terraria.wiki.gg/wiki/Dungeon","地牢","https://terraria.wiki.gg/zh/wiki/%E5%9C%B0%E7%89%A2"],
+        ["Old Man","https://terraria.wiki.gg/wiki/Old_Man","老人","https://terraria.wiki.gg/zh/wiki/%E8%80%81%E4%BA%BA"],
+        ["Queen Bee","https://terraria.wiki.gg/wiki/Queen_Bee","蜂王","https://terraria.wiki.gg/zh/wiki/%E8%9C%82%E7%8E%8B"],
       ],
     },
     {
@@ -532,6 +549,10 @@ export const STAGES = {
       ],
       make: [['molten_pickaxe', 1], ['molten_helmet', 1], ['molten_breast', 1], ['molten_greaves', 1]],
       src: [
+        ["Hellstone","https://terraria.wiki.gg/wiki/Hellstone","狱石","https://terraria.wiki.gg/zh/wiki/%E7%8B%B1%E7%9F%B3"],
+        ["Hellforge","https://terraria.wiki.gg/wiki/Hellforge","地狱熔炉","https://terraria.wiki.gg/zh/wiki/%E5%9C%B0%E7%8B%B1%E7%86%94%E7%82%89"],
+        ["Molten armor","https://terraria.wiki.gg/wiki/Molten_armor","熔岩盔甲","https://terraria.wiki.gg/zh/wiki/%E7%86%94%E5%B2%A9%E7%9B%94%E7%94%B2"],
+        ["The Underworld","https://terraria.wiki.gg/wiki/The_Underworld","地狱","https://terraria.wiki.gg/zh/wiki/%E5%9C%B0%E7%8B%B1"],
       ],
     },
     {
@@ -549,6 +570,9 @@ export const STAGES = {
       ],
       make: [['healing_potion', 10]],
       src: [
+        ["Wall of Flesh","https://terraria.wiki.gg/wiki/Wall_of_Flesh","血肉墙","https://terraria.wiki.gg/zh/wiki/%E8%A1%80%E8%82%89%E5%A2%99"],
+        ["Guide Voodoo Doll","https://terraria.wiki.gg/wiki/Guide_Voodoo_Doll","向导巫毒娃娃","https://terraria.wiki.gg/zh/wiki/%E5%90%91%E5%AF%BC%E5%B7%AB%E6%AF%92%E5%A8%83%E5%A8%83"],
+        ["Hardmode","https://terraria.wiki.gg/wiki/Hardmode","困难模式","https://terraria.wiki.gg/zh/wiki/%E5%9B%B0%E9%9A%BE%E6%A8%A1%E5%BC%8F"],
       ],
     },
     {
@@ -566,6 +590,12 @@ export const STAGES = {
       ],
       make: [['mythril_anvil', 1], ['mechanical_eye', 1]],
       src: [
+        ["Hardmode","https://terraria.wiki.gg/wiki/Hardmode","困难模式","https://terraria.wiki.gg/zh/wiki/%E5%9B%B0%E9%9A%BE%E6%A8%A1%E5%BC%8F"],
+        ["Pwnhammer","https://terraria.wiki.gg/wiki/Pwnhammer","神锤","https://terraria.wiki.gg/zh/wiki/%E7%A5%9E%E9%94%A4"],
+        ["Wings","https://terraria.wiki.gg/wiki/Wings","翅膀","https://terraria.wiki.gg/zh/wiki/%E7%BF%85%E8%86%80"],
+        ["The Twins","https://terraria.wiki.gg/wiki/The_Twins","双子魔眼","https://terraria.wiki.gg/zh/wiki/%E5%8F%8C%E5%AD%90%E9%AD%94%E7%9C%BC"],
+        ["Plantera","https://terraria.wiki.gg/wiki/Plantera","世纪之花","https://terraria.wiki.gg/zh/wiki/%E4%B8%96%E7%BA%AA%E4%B9%8B%E8%8A%B1"],
+        ["Moon Lord","https://terraria.wiki.gg/wiki/Moon_Lord","月亮领主","https://terraria.wiki.gg/zh/wiki/%E6%9C%88%E4%BA%AE%E9%A2%86%E4%B8%BB"],
       ],
     },
   ],
@@ -586,6 +616,10 @@ export const STAGES = {
       ],
       make: [['chest', 1]],
       src: [
+        ["Getting Started","https://stardewvalleywiki.com/Getting_Started","新手指南","https://zh.stardewvalleywiki.com/%E6%96%B0%E6%89%8B%E6%8C%87%E5%8D%97"],
+        ["Parsnip","https://stardewvalleywiki.com/Parsnip","防风草","https://zh.stardewvalleywiki.com/%E9%98%B2%E9%A3%8E%E8%8D%89"],
+        ["Energy","https://stardewvalleywiki.com/Energy","能量","https://zh.stardewvalleywiki.com/%E8%83%BD%E9%87%8F"],
+        ["Day Cycle","https://stardewvalleywiki.com/Day_Cycle","游戏内时间","https://zh.stardewvalleywiki.com/%E6%B8%B8%E6%88%8F%E5%86%85%E6%97%B6%E9%97%B4"],
       ],
     },
     {
@@ -603,6 +637,10 @@ export const STAGES = {
       ],
       make: [['basic_fertilizer', 10]],
       src: [
+        ["Fishing","https://stardewvalleywiki.com/Fishing","钓鱼","https://zh.stardewvalleywiki.com/%E9%92%93%E9%B1%BC"],
+        ["Fishing Strategy","https://stardewvalleywiki.com/Fishing_Strategy","钓鱼攻略","https://zh.stardewvalleywiki.com/%E9%92%93%E9%B1%BC%E6%94%BB%E7%95%A5"],
+        ["Egg Festival","https://stardewvalleywiki.com/Egg_Festival","复活节","https://zh.stardewvalleywiki.com/%E5%A4%8D%E6%B4%BB%E8%8A%82"],
+        ["Strawberry","https://stardewvalleywiki.com/Strawberry","草莓","https://zh.stardewvalleywiki.com/%E8%8D%89%E8%8E%93"],
       ],
     },
     {
@@ -621,6 +659,10 @@ export const STAGES = {
       ],
       make: [['furnace', 1], ['copper_bar', 5], ['iron_bar', 5]],
       src: [
+        ["The Mines","https://stardewvalleywiki.com/The_Mines","矿井","https://zh.stardewvalleywiki.com/%E7%9F%BF%E4%BA%95"],
+        ["Furnace","https://stardewvalleywiki.com/Furnace","熔炉","https://zh.stardewvalleywiki.com/%E7%86%94%E7%82%89"],
+        ["Tools","https://stardewvalleywiki.com/Tools","工具","https://zh.stardewvalleywiki.com/%E5%B7%A5%E5%85%B7"],
+        ["Mining","https://stardewvalleywiki.com/Mining","采矿","https://zh.stardewvalleywiki.com/%E9%87%87%E7%9F%BF"],
       ],
     },
     {
@@ -637,6 +679,10 @@ export const STAGES = {
       ],
       make: [['scarecrow', 1], ['quality_sprinkler', 4]],
       src: [
+        ["Sprinkler","https://stardewvalleywiki.com/Sprinkler","洒水器","https://zh.stardewvalleywiki.com/%E6%B4%92%E6%B0%B4%E5%99%A8"],
+        ["Quality Sprinkler","https://stardewvalleywiki.com/Quality_Sprinkler","优质洒水器","https://zh.stardewvalleywiki.com/%E4%BC%98%E8%B4%A8%E6%B4%92%E6%B0%B4%E5%99%A8"],
+        ["Scarecrow","https://stardewvalleywiki.com/Scarecrow","稻草人","https://zh.stardewvalleywiki.com/%E7%A8%BB%E8%8D%89%E4%BA%BA"],
+        ["Farming","https://stardewvalleywiki.com/Farming","耕种","https://zh.stardewvalleywiki.com/%E8%80%95%E7%A7%8D"],
       ],
     },
     {
@@ -653,6 +699,10 @@ export const STAGES = {
       ],
       make: [['silo_build', 1], ['coop_build', 1], ['barn_build', 1], ['mayo_machine', 1]],
       src: [
+        ["Coop","https://stardewvalleywiki.com/Coop","鸡舍","https://zh.stardewvalleywiki.com/%E9%B8%A1%E8%88%8D"],
+        ["Barn","https://stardewvalleywiki.com/Barn","畜棚","https://zh.stardewvalleywiki.com/%E7%95%9C%E6%A3%9A"],
+        ["Silo","https://stardewvalleywiki.com/Silo","筒仓","https://zh.stardewvalleywiki.com/%E7%AD%92%E4%BB%93"],
+        ["Animals","https://stardewvalleywiki.com/Animals","动物","https://zh.stardewvalleywiki.com/%E5%8A%A8%E7%89%A9"],
       ],
     },
     {
@@ -669,6 +719,10 @@ export const STAGES = {
       ],
       make: [['keg', 1], ['preserves_jar', 1]],
       src: [
+        ["Community Center","https://stardewvalleywiki.com/Community_Center","社区中心","https://zh.stardewvalleywiki.com/%E7%A4%BE%E5%8C%BA%E4%B8%AD%E5%BF%83"],
+        ["Bundles","https://stardewvalleywiki.com/Bundles","收集包","https://zh.stardewvalleywiki.com/%E6%94%B6%E9%9B%86%E5%8C%85"],
+        ["Greenhouse","https://stardewvalleywiki.com/Greenhouse","温室","https://zh.stardewvalleywiki.com/%E6%B8%A9%E5%AE%A4"],
+        ["Traveling Cart","https://stardewvalleywiki.com/Traveling_Cart","旅行货车","https://zh.stardewvalleywiki.com/%E6%97%85%E8%A1%8C%E8%B4%A7%E8%BD%A6"],
       ],
     },
     {
@@ -685,6 +739,10 @@ export const STAGES = {
       ],
       make: [['crab_pot', 1]],
       src: [
+        ["Friendship","https://stardewvalleywiki.com/Friendship","友谊","https://zh.stardewvalleywiki.com/%E5%8F%8B%E8%B0%8A"],
+        ["Marriage","https://stardewvalleywiki.com/Marriage","婚姻","https://zh.stardewvalleywiki.com/%E5%A9%9A%E5%A7%BB"],
+        ["List of All Gifts","https://stardewvalleywiki.com/List_of_All_Gifts","礼物列表","https://zh.stardewvalleywiki.com/%E7%A4%BC%E7%89%A9%E5%88%97%E8%A1%A8"],
+        ["Mermaid's Pendant","https://stardewvalleywiki.com/Mermaid's_Pendant","美人鱼吊坠","https://zh.stardewvalleywiki.com/%E7%BE%8E%E4%BA%BA%E9%B1%BC%E5%90%8A%E5%9D%A0"],
       ],
     },
     {
@@ -701,6 +759,10 @@ export const STAGES = {
       ],
       make: [['bomb', 10], ['staircase', 5], ['iridium_sprinkler', 2], ['lightning_rod', 2]],
       src: [
+        ["Skull Cavern","https://stardewvalleywiki.com/Skull_Cavern","骷髅洞穴","https://zh.stardewvalleywiki.com/%E9%AA%B7%E9%AB%85%E6%B4%9E%E7%A9%B4"],
+        ["Iridium Ore","https://stardewvalleywiki.com/Iridium_Ore","铱矿石","https://zh.stardewvalleywiki.com/%E9%93%B1%E7%9F%BF%E7%9F%B3"],
+        ["Iridium Sprinkler","https://stardewvalleywiki.com/Iridium_Sprinkler","铱制洒水器","https://zh.stardewvalleywiki.com/%E9%93%B1%E5%88%B6%E6%B4%92%E6%B0%B4%E5%99%A8"],
+        ["Luck","https://stardewvalleywiki.com/Luck","运气","https://zh.stardewvalleywiki.com/%E8%BF%90%E6%B0%94"],
       ],
     },
     {
@@ -717,6 +779,10 @@ export const STAGES = {
       ],
       make: [['iridium_bar', 5]],
       src: [
+        ["Ginger Island","https://stardewvalleywiki.com/Ginger_Island","姜岛","https://zh.stardewvalleywiki.com/%E5%A7%9C%E5%B2%9B"],
+        ["Golden Walnut","https://stardewvalleywiki.com/Golden_Walnut","金色核桃","https://zh.stardewvalleywiki.com/%E9%87%91%E8%89%B2%E6%A0%B8%E6%A1%83"],
+        ["Volcano Dungeon","https://stardewvalleywiki.com/Volcano_Dungeon","火山地牢","https://zh.stardewvalleywiki.com/%E7%81%AB%E5%B1%B1%E5%9C%B0%E7%89%A2"],
+        ["Perfection","https://stardewvalleywiki.com/Perfection","完美","https://zh.stardewvalleywiki.com/%E5%AE%8C%E7%BE%8E"],
       ],
     },
   ],

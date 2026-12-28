@@ -45,7 +45,7 @@ await t('註冊會員', async () => {
   await page.getByText(`測試${run}，今天卡在哪裡？`).waitFor();
   // 第一個帳號是管理員：先把測試用的 wiki 資料匯入
   await page.evaluate(async () => {
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 300; i++) {
       const r = await fetch('/api/admin/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => r.json());
       if (r.done) return;
     }
