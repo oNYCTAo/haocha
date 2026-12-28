@@ -433,6 +433,8 @@ export const STAGES = {
       make: [['wood_torch', 10], ['work_bench', 1], ['wood_door', 1], ['wood_table', 1], ['wood_chair', 1]],
       src: [
         ["Guide:Getting started","https://terraria.wiki.gg/wiki/Guide:Getting_started","Guide:入门","https://terraria.wiki.gg/zh/wiki/Guide:%E5%85%A5%E9%97%A8"],
+        ["Work Benches","https://terraria.wiki.gg/wiki/Work_Benches","工作台","https://terraria.wiki.gg/zh/wiki/%E5%B7%A5%E4%BD%9C%E5%8F%B0"],
+        ["Torches","https://terraria.wiki.gg/wiki/Torches","火把","https://terraria.wiki.gg/zh/wiki/%E7%81%AB%E6%8A%8A"],
         ["House","https://terraria.wiki.gg/wiki/House","房屋","https://terraria.wiki.gg/zh/wiki/%E6%88%BF%E5%B1%8B"],
       ],
     },
@@ -453,6 +455,7 @@ export const STAGES = {
       make: [['furnace', 1], ['iron_anvil', 1], ['iron_pickaxe', 1], ['wood_chest', 2]],
       src: [
         ["Furnace","https://terraria.wiki.gg/wiki/Furnace","熔炉","https://terraria.wiki.gg/zh/wiki/%E7%86%94%E7%82%89"],
+        ["Pre-Hardmode Anvils","https://terraria.wiki.gg/wiki/Pre-Hardmode_Anvils","困难模式前的砧","https://terraria.wiki.gg/zh/wiki/%E5%9B%B0%E9%9A%BE%E6%A8%A1%E5%BC%8F%E5%89%8D%E7%9A%84%E7%A0%A7"],
         ["Iron Pickaxe","https://terraria.wiki.gg/wiki/Iron_Pickaxe","铁镐","https://terraria.wiki.gg/zh/wiki/%E9%93%81%E9%95%90"],
         ["NPCs","https://terraria.wiki.gg/wiki/NPCs","NPC","https://terraria.wiki.gg/zh/wiki/NPC"],
       ],
@@ -463,7 +466,7 @@ export const STAGES = {
         ['帶火把、繩子和補血藥水往地下層走。', 5],
         ['看到紅色心形的生命水晶就用鎬子挖下來，用掉後血量上限加 20。', 25],
         ['打開沿路的箱子，常有靴子、藥水等好東西。', 10],
-        ['用鐵錠做鏈條，加上骷髏掉的鉤子，做出抓鉤。', 10],
+        ['用鐵錠做鏈條，加上骷髏掉的爪鉤，做出抓鉤。', 10],
         ['收集金礦或鉑金礦，做一整套金盔甲。', 25],
       ],
       tips: [
@@ -473,25 +476,29 @@ export const STAGES = {
       make: [['grappling_hook', 1], ['gold_pickaxe', 1], ['lesser_healing', 4]],
       src: [
         ["Life Crystal","https://terraria.wiki.gg/wiki/Life_Crystal","生命水晶","https://terraria.wiki.gg/zh/wiki/%E7%94%9F%E5%91%BD%E6%B0%B4%E6%99%B6"],
+        ["Hooks","https://terraria.wiki.gg/wiki/Hooks","钩爪","https://terraria.wiki.gg/zh/wiki/%E9%92%A9%E7%88%AA"],
         ["Gold armor","https://terraria.wiki.gg/wiki/Gold_armor","金盔甲","https://terraria.wiki.gg/zh/wiki/%E9%87%91%E7%9B%94%E7%94%B2"],
+        ["Guide:Practical tips","https://terraria.wiki.gg/wiki/Guide:Practical_tips","Guide:实用技巧","https://terraria.wiki.gg/zh/wiki/Guide:%E5%AE%9E%E7%94%A8%E6%8A%80%E5%B7%A7"],
       ],
     },
     {
-      id: 'eye', t: '克蘇魯之眼', g: '打贏第一個大魔王', need: ['可疑的眼球', '弓箭', '平台'], q: '克蘇魯之眼怎麼打？',
+      id: 'eye', t: '克蘇魯之眼', g: '打贏第一個大魔王', need: ['可疑眼球', '弓箭', '平台'], q: '克蘇魯之眼怎麼打？',
       steps: [
         ['晚上打惡魔眼，收集 6 個晶狀體。', 12],
-        ['在腐化之地或猩紅之地找到祭壇，把晶狀體做成可疑的眼球。', 10],
+        ['在腐化之地或猩紅之地找到祭壇，把晶狀體做成可疑眼球。', 10],
         ['在地面上蓋兩三排長長的平台當戰場，準備弓和很多箭。', 10],
-        ['晚上使用可疑的眼球召喚牠，邊跑邊射。', 5],
+        ['晚上使用可疑眼球召喚牠，邊跑邊射。', 5],
       ],
       tips: [
         '要在天亮前打完，不然牠會飛走。',
         '血量一半以下會進入第二階段，衝得更快。',
       ],
-      make: [['suspicious_eye', 1], ['flaming_arrow', 100]],
+      make: [['suspicious_eye', 1], ['wood_arrow', 100]],
       src: [
         ["Eye of Cthulhu","https://terraria.wiki.gg/wiki/Eye_of_Cthulhu","克苏鲁之眼","https://terraria.wiki.gg/zh/wiki/%E5%85%8B%E8%8B%8F%E9%B2%81%E4%B9%8B%E7%9C%BC"],
         ["Suspicious Looking Eye","https://terraria.wiki.gg/wiki/Suspicious_Looking_Eye","可疑眼球","https://terraria.wiki.gg/zh/wiki/%E5%8F%AF%E7%96%91%E7%9C%BC%E7%90%83"],
+        ["Altars","https://terraria.wiki.gg/wiki/Altars","祭坛","https://terraria.wiki.gg/zh/wiki/%E7%A5%AD%E5%9D%9B"],
+        ["Bosses","https://terraria.wiki.gg/wiki/Bosses","Boss","https://terraria.wiki.gg/zh/wiki/Boss"],
       ],
     },
     {
@@ -504,7 +511,7 @@ export const STAGES = {
       ],
       tips: [
         '世界吞噬怪會分裂，用能打穿好幾節的武器比較快。',
-        '離開那個環境太遠，魔王會消失或變得更強，要留在裡面打。',
+        '離開那個環境，魔王會往下鑽走、慢慢消失，要留在裡面打。',
       ],
       make: [['nightmare_pickaxe', 1], ['worm_food', 1]],
       src: [
@@ -545,7 +552,7 @@ export const STAGES = {
         ['做熔岩鎬和一整套熔岩盔甲。', 3],
       ],
       tips: [
-        '喝黑曜石皮膚藥水，碰到岩漿就不會受傷。',
+        '喝黑曜石皮藥水，碰到岩漿就不會受傷。',
       ],
       make: [['molten_pickaxe', 1], ['molten_helmet', 1], ['molten_breast', 1], ['molten_greaves', 1]],
       src: [
@@ -573,6 +580,7 @@ export const STAGES = {
         ["Wall of Flesh","https://terraria.wiki.gg/wiki/Wall_of_Flesh","血肉墙","https://terraria.wiki.gg/zh/wiki/%E8%A1%80%E8%82%89%E5%A2%99"],
         ["Guide Voodoo Doll","https://terraria.wiki.gg/wiki/Guide_Voodoo_Doll","向导巫毒娃娃","https://terraria.wiki.gg/zh/wiki/%E5%90%91%E5%AF%BC%E5%B7%AB%E6%AF%92%E5%A8%83%E5%A8%83"],
         ["Hardmode","https://terraria.wiki.gg/wiki/Hardmode","困难模式","https://terraria.wiki.gg/zh/wiki/%E5%9B%B0%E9%9A%BE%E6%A8%A1%E5%BC%8F"],
+        ["Bosses","https://terraria.wiki.gg/wiki/Bosses","Boss","https://terraria.wiki.gg/zh/wiki/Boss"],
       ],
     },
     {
@@ -580,9 +588,9 @@ export const STAGES = {
       steps: [
         ['用血肉牆掉的神鎚打破惡魔祭壇或猩紅祭壇，世界才會長出新礦。', 10],
         ['依序挖鈷礦、秘銀礦、精金礦，每一種都要先做更好的鎬子。', 40],
-        ['收集 20 個飛行之魂和其他材料，做第一雙翅膀。', 25],
+        ['收集 20 個飛翔之魂和其他材料，做第一雙翅膀。', 25],
         ['做機械魔眼等召喚物，晚上打三個機械魔王。', 30],
-        ['三個都打贏後，到地下叢林找世紀之花的花苞。', 20],
+        ['三個都打贏後，到地下叢林找世紀之花球莖。', 20],
         ['接著打石巨人和拜月教邪教徒，最後挑戰月亮領主。', 60],
       ],
       tips: [
@@ -726,13 +734,13 @@ export const STAGES = {
       ],
     },
     {
-      id: 'love', t: '村民好感和結婚', g: '送對禮物，找到另一半', need: ['喜歡的禮物', '花束', '美人魚墜飾'], q: '怎麼跟村民變熟？',
+      id: 'love', t: '村民好感和結婚', g: '送對禮物，找到另一半', need: ['喜歡的禮物', '花束', '美人魚吊墜'], q: '怎麼跟村民變熟？',
       steps: [
         ['每天跟村民說話，每人每週可以送 2 次禮物。', 5],
         ['看日曆記生日，生日當天送禮的效果是 8 倍。', 2],
         ['對象到 8 顆心時，跟皮埃爾買花束送給對方，開始交往。', 20],
         ['請羅賓升級房子一次，再花 300 塊木材修好海灘東邊的橋。', 15],
-        ['10 顆心時，下雨天到海灘跟老水手買美人魚墜飾求婚。', 5],
+        ['10 顆心時，下雨天到海灘跟老水手買美人魚吊墜求婚。', 5],
       ],
       tips: [
         '先問問看對方喜歡什麼，送討厭的東西會扣好感。',

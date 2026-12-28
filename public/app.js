@@ -1022,7 +1022,7 @@ async function viewRoute(out) {
       h('div', { class: 'dbody' }, steps,
         h('div', { class: 'note' }, h('b', null, t('注意')), h('ul', { class: 'tips', style: 'margin-top:6px' }, s.tips.map((x) => h('li', null, x)))),
         h('div', null, h('p', { class: 'label', style: 'margin-bottom:6px' }, t('這階段要做的東西')),
-          h('ul', { class: 'makes' }, s.make.map(([id, n]) => h('li', null, h('b', null, itemName(g, id) + (n > 1 ? ` ×${n}` : '')), h('span', { class: 'muted' }, recipeText(g, id))))),
+          h('ul', { class: 'makes' }, s.make.map(([id, n]) => h('li', null, h('b', null, itemName(g, id) + (n > 1 ? ` ×${n}` : '')), h('span', { class: 'muted' }, recipeText(g, id, n))))),
           h('button', { class: 'btn small wood', type: 'button', style: 'margin-top:8px', onclick: () => { saveCalc(g, s.make); location.hash = '#/calc'; } }, '🧮 ' + t('算出總共要多少材料'))),
         h('p', { class: 'small muted srcline' }, t('資料來源：'), s.src.map((x, k) => [k ? t('、') : '', h('a', { href: safeUrl(x.url), target: '_blank', rel: 'noopener' }, x.t)]).flat())));
     const row = h('div', null,
@@ -1118,7 +1118,12 @@ async function viewPlan(out) {
 
 // ---------- 材料計算機 ----------
 const itemName = (g, id) => (lang === 'en' && RECIPES[g][id].e) || t(RECIPES[g][id].n); // 同一個中文名在別款遊戲英文不同時，用 e
-const recipeText = (g, id) => Object.entries(RECIPES[g][id].in).map(([k, n]) => `${itemName(g, k)} ×${n}`).join(' + ');
+// want：要做幾個。配方一次可能做出好幾個，所以先算要做幾次
+const recipeText = (g, id, want = 1) => {
+  const r = RECIPES[g][id];
+  const times = Math.ceil(want / (r.out || 1));
+  return Object.entries(r.in).map(([k, n]) => `${itemName(g, k)} ×${n * times}`).join(' + ');
+};
 const calcKey = (g) => 'hc-calc-' + g;
 function saveCalc(g, items) { save(calcKey(g), JSON.stringify(items)); }
 function loadCalc(g) {
