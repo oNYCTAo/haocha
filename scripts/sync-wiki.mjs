@@ -248,7 +248,7 @@ async function syncOfficial(game, cfg, rep) {
       }
     } else if (o.type === 'steam') {
       const j = await getJson(`https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=${o.appid}&count=${o.fetch || 30}&maxlength=0&format=json&feeds=steam_community_announcements`);
-      const items = (j.appnews && j.appnews.newsitems || []).filter((n) => /update|hotfix|patch|更新/i.test(n.title)).slice(0, o.count);
+      const items = (j.appnews && j.appnews.newsitems || []).filter((n) => /update|hotfix|patch|更新|\d\.\d/i.test(n.title)).slice(0, o.count);
       for (const n of items) {
         const text = bbcodeToText(n.contents);
         const date = new Date(n.date * 1000).toISOString().slice(0, 10);
@@ -276,22 +276,31 @@ try { oldManifest = JSON.parse(await readFile(new URL('manifest.json', OUT), 'ut
 
 const written = new Set();
 const groups = { en: [], official: [], zh: [] }; // 匯入順序：英文 → 官方 → 中文
-for (const game of Object.keys(CONFIG)) {
+
+// 各款遊戲的 wiki 在不同網站，所以同時抓；同一個網站還是一頁一頁慢慢來
+async function syncGame(game) {
   const cfg = CONFIG[game];
-  manifest.sources[game] = [{ name: cfg.name, wiki: cfg.base, license: cfg.license || '' }];
-  if (cfg.zh) manifest.sources[game].push({ name: cfg.zh.name, wiki: cfg.zh.base, license: cfg.zh.license || '' });
-  if (cfg.official) manifest.sources[game].push({ name: cfg.official.name, wiki: cfg.official.link || '', license: '官方公告' });
-  if (!games.includes(game)) {
-    for (const f of (oldManifest?.files || []).filter((x) => x.game === game)) { groups[f.src || 'en'].push(f); written.add(f.name); }
-    continue;
-  }
   const rep = report.games[game] = {};
   const prev = await loadPrevious(game);
   const { pages: en, zhList } = await syncWiki(game, cfg, prev, rep);
   const sets = { en };
   if (cfg.official) sets.official = await syncOfficial(game, cfg, rep);
   if (cfg.zh) sets.zh = await syncZh(game, cfg, zhList, prev, rep);
-  for (const [src, pages] of Object.entries(sets)) {
+  return sets;
+}
+const results = Object.fromEntries(await Promise.all(games.map(async (g) => [g, await syncGame(g)])));
+
+for (const game of Object.keys(CONFIG)) {
+  const cfg = CONFIG[game];
+  const rep = report.games[game];
+  manifest.sources[game] = [{ name: cfg.name, wiki: cfg.base, license: cfg.license || rep?.en?.license || '' }];
+  if (cfg.zh) manifest.sources[game].push({ name: cfg.zh.name, wiki: cfg.zh.base, license: cfg.zh.license || rep?.zh?.license || '' });
+  if (cfg.official) manifest.sources[game].push({ name: cfg.official.name, wiki: cfg.official.link || '', license: '官方公告' });
+  if (!results[game]) {
+    for (const f of (oldManifest?.files || []).filter((x) => x.game === game)) { groups[f.src || 'en'].push(f); written.add(f.name); }
+    continue;
+  }
+  for (const [src, pages] of Object.entries(results[game])) {
     pages.sort((a, b) => a.page.localeCompare(b.page));
     for (let i = 0; i < pages.length; i += PAGES_PER_FILE) {
       const name = `${game}-${src}-${String(i / PAGES_PER_FILE + 1).padStart(2, '0')}.json`;

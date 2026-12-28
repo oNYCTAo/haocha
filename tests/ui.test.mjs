@@ -303,6 +303,25 @@ await t('發文可以附截圖', async () => {
     : new Promise((ok) => { img.onload = () => ok(true); img.onerror = () => ok(false); }));
   assert.ok(loaded, '圖片有顯示出來');
 });
+for (const [name, size] of [['手機', { width: 390, height: 780 }], ['電腦', { width: 1280, height: 800 }]]) {
+  await t(`問答的輸入框固定在底下，對話變長也不會移動（${name}）`, async () => {
+    await page.setViewportSize(size);
+    await page.goto(BASE + '/#/ask');
+    await page.locator('#askQ').waitFor();
+    const top = () => page.locator('.composer').evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const before = await top();
+    assert.ok(before > size.height * 0.7, `輸入框在底下（${before}）`);
+    // 塞很多對話進去，再捲到最上面和最下面
+    await page.evaluate(() => { const m = document.querySelector('#msgs'); for (let i = 0; i < 40; i++) { const d = document.createElement('div'); d.className = 'bot'; d.textContent = '測試 ' + i; m.append(d); } m.scrollTop = 0; });
+    assert.equal(await top(), before);
+    await page.evaluate(() => { const m = document.querySelector('#msgs'); m.scrollTop = m.scrollHeight; });
+    assert.equal(await top(), before);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), '整頁不會捲動');
+    const [composer, tabs] = await page.evaluate(() => ['.composer', '.tabs'].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
+    if (name === '手機') assert.ok(composer.bottom <= tabs.top + 1, '輸入框沒有被下方選單蓋住');
+  });
+}
+await page.setViewportSize({ width: 390, height: 844 });
 await t('登出', async () => {
   await page.goto(BASE + '/#/me');
   await page.getByRole('button', { name: '登出' }).click();
@@ -323,6 +342,25 @@ await t('手機設成深色模式時，大底還是米白色，兩款遊戲風�
   assert.notEqual(mc[1], dst[1]);
   await shot('11-dark');
   await page.emulateMedia({ colorScheme: 'light' });
+});
+await t('四款遊戲各有自己的風格、路線和配方，大底都是米白色', async () => {
+  const seen = new Set();
+  for (const [g, stage, item] of [['ter', '血肉牆', '熔爐'], ['sdv', '社區中心', '灑水器'], ['dst', '出生第一天', '營火'], ['mc', '出生第一天', '熔爐']]) {
+    await page.goto(BASE + '/#/home');
+    await page.locator('#gameBtn').click();
+    await page.locator(`.gopt[data-game="${g}"]`).click();
+    await page.locator('.hero').waitFor();
+    const [bg, brand] = await page.evaluate(() => [getComputedStyle(document.querySelector('.app')).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()]);
+    assert.equal(bg, 'rgb(253, 252, 248)');
+    seen.add(brand);
+    await noHScroll();
+    await page.goto(BASE + '/#/route');
+    await page.locator('.sbody .t', { hasText: stage }).first().waitFor();
+    assert.equal(await page.locator('.stage').count(), 9);
+    await page.goto(BASE + '/#/calc');
+    await page.locator('#calcItem option', { hasText: item }).first().waitFor({ state: 'attached' });
+  }
+  assert.equal(seen.size, 4, '四種主色都不同');
 });
 await t('電腦寬度也正常', async () => {
   await page.setViewportSize({ width: 1280, height: 800 });

@@ -1,4 +1,4 @@
-export const GAMES = { mc: 'Minecraft', dst: '饑荒聯機版' };
+export const GAMES = { mc: 'Minecraft', dst: '饑荒聯機版', ter: '泰拉瑞亞', sdv: '星露谷物語' };
 export const CATEGORIES = { guide: '攻略分享', help: '求助', chat: '心得閒聊', bug: 'Bug 回報' };
 export const BUG_TYPES = { wrong: '攻略錯誤', outdated: '攻略過期', app: 'App 問題' };
 export const BUG_STATUS = { open: '待處理', doing: '處理中', fixed: '已修正', rejected: '不處理' };

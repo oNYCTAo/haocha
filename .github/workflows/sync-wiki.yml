@@ -32,5 +32,6 @@ jobs:
             echo "wiki 沒有更新"
           else
             git commit -m "每日同步 wiki 攻略資料"
+            git pull --rebase origin "$GITHUB_REF_NAME"   # 抓資料的期間可能有人推了別的改動
             git push
           fi

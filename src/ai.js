@@ -80,11 +80,17 @@ async function runModel(env, messages, maxTokens, only) {
 
 // ---------- 提示詞 ----------
 
-const KEYWORD_PROMPT = (game) => `You help search the English ${game === 'mc' ? 'Minecraft Wiki (minecraft.wiki)' : "Don't Starve Wiki (dontstarve.wiki.gg), which covers Don't Starve Together"}.
+const AI_GAME = {
+  mc: { name: 'Minecraft', wiki: 'Minecraft Wiki (minecraft.wiki)' },
+  dst: { name: "Don't Starve Together", wiki: "Don't Starve Wiki (dontstarve.wiki.gg), which covers Don't Starve Together" },
+  ter: { name: 'Terraria', wiki: 'Terraria Wiki (terraria.wiki.gg)' },
+  sdv: { name: 'Stardew Valley', wiki: 'Stardew Valley Wiki (stardewvalleywiki.com)' },
+};
+const KEYWORD_PROMPT = (game) => `You help search the English ${AI_GAME[game].wiki}.
 The user writes in Chinese or English. Work out what they are asking about and reply with JSON only:
 {"on_topic": true|false, "pages": ["exact English wiki page titles, most relevant first, max 3"], "keywords": ["English search words, max 5"]}
 on_topic is false only if the question has nothing to do with this game.
-Use official English names (e.g. 烹飪鍋 -> "Crock Pot", 工作台 -> "Crafting Table", 鹿角怪 -> "Deerclops", 地獄 -> "The Nether").`;
+Use official English names (e.g. 烹飪鍋 -> "Crock Pot", 工作台 -> "Crafting Table", 鹿角怪 -> "Deerclops", 地獄 -> "The Nether", 克蘇魯之眼 -> "Eye of Cthulhu", 防風草 -> "Parsnip").`;
 
 const SEEN_LANG = { 'zh-Hant': '用繁體中文一句話描述畫面裡的重點東西', 'zh-Hans': '用简体中文一句话描述画面里的重点东西', en: 'one short English sentence describing the key thing in the picture' };
 // 截圖辨識時給 AI 一份「這個 App 收錄的名稱」，讓它從裡面挑，不要自己亂猜名字
@@ -98,7 +104,7 @@ function nameList(game) {
   }
   return NAME_LIST[game];
 }
-const VISION_PROMPT = (game, lang) => `This is a screenshot from ${game === 'mc' ? 'Minecraft' : "Don't Starve Together"}.
+const VISION_PROMPT = (game, lang) => `This is a screenshot from ${AI_GAME[game].name}.
 Look carefully at the picture: shapes, colours, icons, the item in the player's hand or the hotbar slot that is selected, any text or tooltip on screen.
 Identify the main item, block, mob, character or structure the player is asking about.
 Known names in this app (pick from this list whenever one fits; Chinese names in brackets):
@@ -214,7 +220,11 @@ const SOURCES = [
   [/^https:\/\/dontstarve\.wiki\.gg\/zh\//, '饑荒中文 Wiki', 'CC BY-SA 4.0'],
   [/^https:\/\/dontstarve\.wiki\.gg\//, "Don't Starve Wiki", 'CC BY-SA 4.0'],
   [/^https:\/\/(feedback|www)\.minecraft\.net\//, 'Minecraft 官方更新日誌', '官方公告'],
-  [/^https:\/\/(store\.steampowered|steamcommunity)\.com\//, '饑荒聯機版官方公告', '官方公告'],
+  [/^https:\/\/terraria\.wiki\.gg\/zh\//, '泰拉瑞亞中文 Wiki', 'CC BY-NC-SA 4.0'],
+  [/^https:\/\/terraria\.wiki\.gg\//, 'Terraria Wiki', 'CC BY-NC-SA 4.0'],
+  [/^https:\/\/zh\.stardewvalleywiki\.com\//, '星露谷物語中文 Wiki', 'CC BY-NC-SA 3.0'],
+  [/^https:\/\/(www\.)?stardewvalleywiki\.com\//, 'Stardew Valley Wiki', 'CC BY-NC-SA 3.0'],
+  [/^https:\/\/(store\.steampowered|steamcommunity)\.com\//, '官方更新公告（Steam）', '官方公告'],
 ];
 function sourceName(url, kind) {
   if (kind === 'community') return ['好查攻略玩家', '玩家提供'];

@@ -4,24 +4,32 @@ import EN from './i18n/en.js';
 import HANS from './i18n/zh-Hans.js';
 import { RECIPES, countMaterials } from './recipes.js';
 
-const GAMES = { mc: 'Minecraft', dst: '饑荒聯機版' };
+const GAMES = { mc: 'Minecraft', dst: '饑荒聯機版', ter: '泰拉瑞亞', sdv: '星露谷物語' };
+const GAME_ICON = { mc: '🌲', dst: '🔥', ter: '⛏️', sdv: '🌾' };
 const CATEGORIES = { guide: '攻略分享', help: '求助', chat: '心得閒聊', bug: 'Bug 回報' };
 const BUG_TYPES = { wrong: '攻略錯誤', outdated: '攻略過期', app: 'App 問題' };
 const BUG_STATUS = { open: '待處理', doing: '處理中', fixed: '已修正', rejected: '不處理' };
+const GOAL = { mc: '從出生到拿鞘翅', dst: '從出生到挺過第一年', ter: '從出生到打敗月亮領主', sdv: '從第一個春天到薑島' };
 const HOT = {
   mc: ['工作台怎麼做？', '鑽石在哪一層最多？', '地獄傳送門怎麼做？', '終界龍怎麼打？', '鞘翅在哪裡拿？'],
   dst: ['烹飪鍋怎麼做？', '理智太低怎麼辦？', '冬天要怎麼保暖？', '鹿角怪怎麼打？', '肉丸要放什麼？'],
+  ter: ['第一天要做什麼？', '克蘇魯之眼怎麼打？', '生命水晶在哪裡找？', '血肉牆怎麼召喚？', '翅膀怎麼拿？'],
+  sdv: ['春天種什麼最賺錢？', '灑水器怎麼做？', '社區中心的獻祭怎麼完成？', '怎麼釣魚比較容易？', '怎麼跟村民變熟？'],
 };
 const WIKI = {
   mc: { name: 'Minecraft Wiki', url: 'https://minecraft.wiki/', license: 'CC BY-NC-SA 3.0', zh: '中文 Minecraft Wiki', zhUrl: 'https://zh.minecraft.wiki/', official: 'Minecraft 官方更新日誌' },
   dst: { name: "Don't Starve Wiki", url: 'https://dontstarve.wiki.gg/', license: 'CC BY-SA 4.0', zh: '饑荒中文 Wiki', zhUrl: 'https://dontstarve.wiki.gg/zh/', official: '饑荒聯機版官方更新公告' },
+  ter: { name: 'Terraria Wiki', url: 'https://terraria.wiki.gg/', license: 'CC BY-NC-SA 4.0', zh: '泰拉瑞亞中文 Wiki', zhUrl: 'https://terraria.wiki.gg/zh/', official: '泰拉瑞亞官方更新公告' },
+  sdv: { name: 'Stardew Valley Wiki', url: 'https://stardewvalleywiki.com/', license: 'CC BY-NC-SA 3.0', zh: '星露谷物語中文 Wiki', zhUrl: 'https://zh.stardewvalleywiki.com/', official: '星露谷物語官方更新公告' },
 };
+
+function emptyChats() { return Object.fromEntries(Object.keys(GAMES).map((g) => [g, []])); }
 
 const state = {
   game: load('hc-game', 'mc'),
   user: null,
   userLoaded: false,
-  chats: { mc: [], dst: [] },  // 每款遊戲各自的對話
+  chats: emptyChats(),         // 每款遊戲各自的對話
   asking: false,
   pendingBug: null,            // 從回答按「回報錯誤」帶過來的內容
 };
@@ -162,12 +170,13 @@ function applyStatic() {
   });
   $('#langShort').textContent = LANG_SHORT[lang];
 }
-// 上方的遊戲名稱和整個介面的風格（草方塊／饑荒手繪）跟著目前的遊戲走
+// 上方的遊戲名稱和整個介面的風格跟著目前的遊戲走
 function syncGame() {
   document.documentElement.dataset.game = state.game;
   $('#gameName').textContent = gameShort(state.game);
 }
-const gameShort = (g) => (lang === 'en' && g === 'dst' ? "Don't Starve" : gname(g));
+const EN_SHORT = { dst: "Don't Starve", sdv: 'Stardew' };
+const gameShort = (g) => (lang === 'en' && EN_SHORT[g]) || gname(g);
 
 // ---------- 語言切換 ----------
 function setLang(l) {
@@ -249,7 +258,10 @@ async function route() {
   if (id !== renderId) return; // 使用者已經切到別頁
   view.classList.toggle('narrow', out.classList.contains('narrow'));
   view.replaceChildren(...out.childNodes);
-  if (fn !== viewAsk) window.scrollTo(0, 0);
+  const msgs = fn === viewAsk && $('#msgs');
+  document.documentElement.classList.toggle('chatting', !!msgs);
+  window.scrollTo(0, 0);
+  if (msgs) msgs.scrollTop = msgs.scrollHeight; // 回到問答頁時停在最新的對話
 }
 window.addEventListener('hashchange', route);
 
@@ -260,7 +272,7 @@ async function viewHome(out) {
   const form = h('form', { class: 'askbox', onsubmit: (e) => { e.preventDefault(); goAsk(input.value); } },
     input, h('button', { class: 'iconbtn', type: 'submit', 'aria-label': t('送出問題') }, svgIcon(SEND)));
   out.append(h('section', { class: 'hero' },
-    h('span', { class: 'eyebrow' }, (g === 'dst' ? '🔥 ' : '🌲 ') + t('{game} 攻略', { game: gname(g) })),
+    h('span', { class: 'eyebrow' }, GAME_ICON[g] + ' ' + t('{game} 攻略', { game: gname(g) })),
     h('div', null,
       h('h1', null, state.user ? t('{name}，今天卡在哪裡？', { name: state.user.username }) : t('今天卡在哪裡？')),
       h('p', { class: 'sub' }, t('問一句，AI 幫你從 wiki 和官方公告找答案。'))),
@@ -284,10 +296,10 @@ async function viewHome(out) {
 
 function footer() {
   const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+  const credit = Object.values(WIKI).flatMap((w, i) => [i ? t('、') : null, link(w.url, w.name), t('、'), link(w.zhUrl, t(w.zh)), t('（{license}）', { license: w.license })]);
   return h('p', { class: 'foot' },
-    t('攻略內容整理自 '), link(WIKI.mc.url, 'Minecraft Wiki'), t('、'), link(WIKI.mc.zhUrl, t('中文 Minecraft Wiki')), t('（CC BY-NC-SA 3.0）、'),
-    link(WIKI.dst.url, "Don't Starve Wiki"), t('、'), link(WIKI.dst.zhUrl, t('饑荒中文 Wiki')), t('（CC BY-SA 4.0），'),
-    t('以及 Minecraft 與饑荒的官方更新公告（只摘錄重點並附原文連結）。'), h('br'),
+    t('攻略內容整理自 '), ...credit, t('，'),
+    t('以及各遊戲的官方更新公告（只摘錄重點並附原文連結）。'), h('br'),
     t('好查攻略是學生期末專題，與遊戲公司無關。'));
 }
 
@@ -351,7 +363,7 @@ function rankCard() {
 function routeMini() {
   const g = state.game;
   const box = h('a', { class: 'card', href: '#/route', style: 'text-decoration:none;color:inherit;display:block' },
-    h('h3', null, '🗺️ ' + t('通關路線')), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, g === 'mc' ? t('從出生到拿鞘翅') : t('從出生到挺過第一年')));
+    h('h3', null, '🗺️ ' + t('通關路線')), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, t(GOAL[g])));
   api(`/api/progress?game=${g}`).then((d) => {
     const n = d.done.length, total = d.stages.length;
     const next = d.stages.find((s) => !d.done.includes(s.id));
@@ -431,7 +443,7 @@ async function viewAsk(out) {
   const aside = h('div', { class: 'aside only-wide' },
     h('div', { class: 'card' }, h('h3', null, '💡 ' + t('怎麼問比較準？')),
       h('ul', { class: 'tips', style: 'margin-top:8px' },
-        h('li', null, t('一次問一件事，例如「烹飪鍋怎麼做」')),
+        h('li', null, t('一次問一件事，例如「{q}」', { q: t(HOT[g][0]).replace(/[？?]$/, '') })),
         h('li', null, t('用遊戲裡的名稱，中文或英文都可以')),
         h('li', null, t('截圖時把想問的東西放在畫面中間，旁邊的提示文字也一起截進去')),
         h('li', null, t('AI 看錯截圖時，直接打字告訴它正確名稱')))),
@@ -454,7 +466,7 @@ async function viewAsk(out) {
     const body = h('div', { class: 'livebody' });
     live.append(status, body);
     box.append(live);
-    live.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
     const history = [];
     for (let i = 0; i < chat.length - 1; i++) {
       if (chat[i].role === 'user' && chat[i + 1] && chat[i + 1].role === 'bot') history.push({ q: chat[i].text, a: plainAnswer(chat[i + 1].data) });
@@ -476,7 +488,9 @@ async function viewAsk(out) {
     chat.push({ role: 'bot', q: q || t('（截圖）'), data });
     const card = answerCard(q || t('（截圖）'), data, { onFix: fixSeen });
     live.replaceWith(card);
-    card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    // 只捲動對話，輸入框不動；停在這一題的問題，從答案開頭往下讀
+    const asked = card.previousElementSibling || card;
+    box.scrollTo({ top: box.scrollTop + asked.getBoundingClientRect().top - box.getBoundingClientRect().top - 4, behavior: 'smooth' });
     state.asking = false; btn.disabled = false;
     api('/api/me').then((r) => { state.quota = r.quota; const el = $('#quota'); if (el) drawQuota(); }).catch(() => {});
   }
@@ -984,7 +998,7 @@ async function viewRoute(out) {
   const g = state.game;
   const p = await loadProgress(g);
   const total = p.stages.length;
-  const goal = g === 'mc' ? t('從出生到拿鞘翅') : t('從出生到挺過第一年');
+  const goal = t(GOAL[g]);
   const barFill = h('span'), count = h('span');
   out.append(h('div', null, h('h1', null, t('通關路線')), h('p', { class: 'sub' }, gname(g) + t('：') + goal)), toolCards());
   const progCard = h('div', { class: 'card prog' }, h('div', { class: 'spread' }, h('b', null, t('完成進度')), count), h('div', { class: 'bar' }, barFill),
@@ -1103,7 +1117,7 @@ async function viewPlan(out) {
 }
 
 // ---------- 材料計算機 ----------
-const itemName = (g, id) => t(RECIPES[g][id].n);
+const itemName = (g, id) => (lang === 'en' && RECIPES[g][id].e) || t(RECIPES[g][id].n); // 同一個中文名在別款遊戲英文不同時，用 e
 const recipeText = (g, id) => Object.entries(RECIPES[g][id].in).map(([k, n]) => `${itemName(g, k)} ×${n}`).join(' + ');
 const calcKey = (g) => 'hc-calc-' + g;
 function saveCalc(g, items) { save(calcKey(g), JSON.stringify(items)); }
@@ -1156,7 +1170,7 @@ async function viewCalc(out) {
   const w = { wiki: WIKI[g].name };
   out.append(h('div', null, h('h1', null, '🧮 ' + t('材料計算機')), h('p', { class: 'sub' }, gname(g) + t('：') + t('選要做的東西，算出總共要收集多少材料。'))),
     form, h('div', { class: 'cols even' }, h('div', { class: 'main' }, chosen), h('div', { class: 'main' }, result)),
-    h('p', { class: 'muted small', style: 'margin:0' }, g === 'mc' ? t('配方來自 {wiki}。每次合成多出來的材料會先算進後面要用的。', w) : t('配方來自 {wiki}，跟饑荒單機版的數量可能不同。', w)));
+    h('p', { class: 'muted small', style: 'margin:0' }, g === 'dst' ? t('配方來自 {wiki}，跟饑荒單機版的數量可能不同。', w) : t('配方來自 {wiki}。每次合成多出來的材料會先算進後面要用的。', w)));
 }
 
 // ---------- 我的 ----------
@@ -1167,7 +1181,7 @@ async function viewMe(out) {
     h('div', null, h('h1', null, u.username), h('p', { class: 'sub' }, u.role === 'admin' ? t('管理員') : t('一般會員'))),
     h('button', { class: 'btn secondary small', type: 'button', onclick: async () => {
       await api('/api/logout', { method: 'POST', body: {} }).catch(() => {});
-      state.user = null; state.chats = { mc: [], dst: [] }; setBell(0); toast(t('已登出')); route();
+      state.user = null; state.chats = emptyChats(); setBell(0); toast(t('已登出')); route();
     } }, t('登出'))));
   if (u.role === 'admin') out.append(h('a', { class: 'btn accent block', href: '#/admin' }, t('管理後台')));
   const favs = h('div', { class: 'stack' }, h('p', { class: 'muted small' }, t('載入中…')));
