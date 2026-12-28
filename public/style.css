@@ -278,7 +278,6 @@ h3 { font-size: 15px; font-weight: 900; }
   .view.narrow { max-width: 920px; }
   .only-wide { display: flex !important; }
   .only-narrow { display: none !important; }
-  .grid-posts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .hero { padding: 40px 40px 32px; border-radius: 28px; gap: 18px; }
   .hero h1 { font-size: 38px; }
   .hero .sub { font-size: 16px; }
@@ -293,6 +292,9 @@ h3 { font-size: 15px; font-weight: 900; }
   .sheet { border-radius: 24px; padding: 18px 22px 24px; }
   .grab { display: none; }
   .toast { bottom: 48px; }
+}
+@media (min-width: 1280px) {
+  .grid-posts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 }
 @media (min-width: 1500px) {
   .app { grid-template-columns: 264px minmax(0, 1fr); }
