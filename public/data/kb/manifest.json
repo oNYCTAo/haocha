@@ -1,6 +1,6 @@
 {
- "version": "939b8bb92bb6",
- "generated": "2026-12-28T16:33:31.492Z",
+ "version": "042c2d70db0a",
+ "generated": "2026-12-28T18:12:01.415Z",
  "files": [
   {
    "name": "mc-en-01.json",
@@ -123,6 +123,132 @@
    "pages": 13
   },
   {
+   "name": "ter-en-01.json",
+   "game": "ter",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "ter-en-02.json",
+   "game": "ter",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "ter-en-03.json",
+   "game": "ter",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "ter-en-04.json",
+   "game": "ter",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "ter-en-05.json",
+   "game": "ter",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "ter-en-06.json",
+   "game": "ter",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "ter-en-07.json",
+   "game": "ter",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "ter-en-08.json",
+   "game": "ter",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "ter-en-09.json",
+   "game": "ter",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "ter-en-10.json",
+   "game": "ter",
+   "src": "en",
+   "pages": 14
+  },
+  {
+   "name": "sdv-en-01.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "sdv-en-02.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "sdv-en-03.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "sdv-en-04.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "sdv-en-05.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "sdv-en-06.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "sdv-en-07.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "sdv-en-08.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "sdv-en-09.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "sdv-en-10.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 25
+  },
+  {
+   "name": "sdv-en-11.json",
+   "game": "sdv",
+   "src": "en",
+   "pages": 19
+  },
+  {
    "name": "mc-official-01.json",
    "game": "mc",
    "src": "official",
@@ -131,6 +257,18 @@
   {
    "name": "dst-official-01.json",
    "game": "dst",
+   "src": "official",
+   "pages": 10
+  },
+  {
+   "name": "ter-official-01.json",
+   "game": "ter",
+   "src": "official",
+   "pages": 4
+  },
+  {
+   "name": "sdv-official-01.json",
+   "game": "sdv",
    "src": "official",
    "pages": 10
   },
@@ -229,6 +367,132 @@
    "game": "dst",
    "src": "zh",
    "pages": 6
+  },
+  {
+   "name": "ter-zh-01.json",
+   "game": "ter",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "ter-zh-02.json",
+   "game": "ter",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "ter-zh-03.json",
+   "game": "ter",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "ter-zh-04.json",
+   "game": "ter",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "ter-zh-05.json",
+   "game": "ter",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "ter-zh-06.json",
+   "game": "ter",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "ter-zh-07.json",
+   "game": "ter",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "ter-zh-08.json",
+   "game": "ter",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "ter-zh-09.json",
+   "game": "ter",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "ter-zh-10.json",
+   "game": "ter",
+   "src": "zh",
+   "pages": 13
+  },
+  {
+   "name": "sdv-zh-01.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "sdv-zh-02.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "sdv-zh-03.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "sdv-zh-04.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "sdv-zh-05.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "sdv-zh-06.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "sdv-zh-07.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "sdv-zh-08.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "sdv-zh-09.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "sdv-zh-10.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 25
+  },
+  {
+   "name": "sdv-zh-11.json",
+   "game": "sdv",
+   "src": "zh",
+   "pages": 19
   }
  ],
  "sources": {
@@ -263,6 +527,40 @@
    {
     "name": "饑荒聯機版官方更新公告（Steam）",
     "wiki": "https://store.steampowered.com/news/app/322330",
+    "license": "官方公告"
+   }
+  ],
+  "ter": [
+   {
+    "name": "Terraria Wiki",
+    "wiki": "https://terraria.wiki.gg/wiki/",
+    "license": "CC BY-NC-SA 4.0"
+   },
+   {
+    "name": "泰拉瑞亞中文 Wiki",
+    "wiki": "https://terraria.wiki.gg/zh/wiki/",
+    "license": "CC BY-NC-SA 4.0"
+   },
+   {
+    "name": "泰拉瑞亞官方更新公告（Steam）",
+    "wiki": "https://store.steampowered.com/news/app/105600",
+    "license": "官方公告"
+   }
+  ],
+  "sdv": [
+   {
+    "name": "Stardew Valley Wiki",
+    "wiki": "https://stardewvalleywiki.com/",
+    "license": "Creative Commons Attribution-NonCommercial-ShareAlike"
+   },
+   {
+    "name": "星露谷物語中文 Wiki",
+    "wiki": "https://zh.stardewvalleywiki.com/",
+    "license": "知识共享署名-非商业性使用-相同方式共享"
+   },
+   {
+    "name": "星露谷物語官方更新公告（Steam）",
+    "wiki": "https://store.steampowered.com/news/app/413150",
     "license": "官方公告"
    }
   ]

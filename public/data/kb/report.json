@@ -1,11 +1,11 @@
 {
- "started": "2026-12-28T16:33:31.491Z",
+ "started": "2026-12-28T18:12:01.414Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 21,
-    "kept": 219,
+    "fetched": 2,
+    "kept": 238,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -28,8 +28,8 @@
    },
    "zh": {
     "pages": 240,
-    "fetched": 9,
-    "kept": 231,
+    "fetched": 0,
+    "kept": 240,
     "failed": [],
     "license": "CC BY-NC-SA 3.0"
    }
@@ -37,8 +37,8 @@
   "dst": {
    "en": {
     "pages": 238,
-    "fetched": 11,
-    "kept": 227,
+    "fetched": 0,
+    "kept": 238,
     "missing": [
      "Bee Keeper Hat",
      "Tomaroot"
@@ -79,8 +79,75 @@
     ],
     "license": "CC BY-SA 4.0"
    }
+  },
+  "ter": {
+   "en": {
+    "pages": 239,
+    "fetched": 239,
+    "kept": 0,
+    "missing": [
+     "Guide:Bosses",
+     "Guide:Hardmode",
+     "Trapper Turtle"
+    ],
+    "license": "CC BY-NC-SA 4.0"
+   },
+   "official": {
+    "pages": 4,
+    "titles": [
+     "Terraria 1.4.6: Crossplay Phase One Launches Today!",
+     "Terraria 1.4.5.7 - Out Now for PC! (Console/Mobile Soon)",
+     "Terraria 1.4.5: Bigger & Boulder - Available Now!",
+     "Terraria 1.4.5 - the Launch Date Revealed at Last!"
+    ]
+   },
+   "zh": {
+    "pages": 238,
+    "fetched": 238,
+    "kept": 0,
+    "failed": [],
+    "license": "CC BY-NC-SA 4.0"
+   }
+  },
+  "sdv": {
+   "en": {
+    "pages": 269,
+    "fetched": 269,
+    "kept": 0,
+    "missing": [
+     "Farm Buildings",
+     "Mining Strategy",
+     "Bundle",
+     "Money",
+     "Fruit Bats",
+     "Museum Collection"
+    ],
+    "license": "Creative Commons Attribution-NonCommercial-ShareAlike"
+   },
+   "official": {
+    "pages": 10,
+    "titles": [
+     "Stardew Valley 1.6.15 Patch now available",
+     "1.6.14 Update",
+     "Minor update 1.6.13",
+     "1.6.12 Update",
+     "Update 1.6.11",
+     "1.6.10 Bug Fix Patch",
+     "1.6.9 Update Now Available",
+     "1.6.7 -- Fixes a bug in 1.6.6",
+     "Stardew Valley 1.6.6 Patch Notes",
+     "1.6.5 patch notes"
+    ]
+   },
+   "zh": {
+    "pages": 269,
+    "fetched": 269,
+    "kept": 0,
+    "failed": [],
+    "license": "知识共享署名-非商业性使用-相同方式共享"
+   }
   }
  },
- "finished": "2026-12-28T16:35:32.153Z",
- "version": "939b8bb92bb6"
+ "finished": "2026-12-28T18:22:44.994Z",
+ "version": "042c2d70db0a"
 }
