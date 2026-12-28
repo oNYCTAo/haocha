@@ -141,7 +141,7 @@ function ftsTerm(s) {
   return '"' + words.slice(0, 6).join(' ') + '"';
 }
 
-export async function searchKb(env, game, { pages = [], keywords = [] }, limit = 7) {
+export async function searchKb(env, game, { pages = [], keywords = [], intent = [] }, limit = 7) {
   const db = env.DB;
   const seen = new Set();
   const results = [];
@@ -151,6 +151,20 @@ export async function searchKb(env, game, { pages = [], keywords = [] }, limit =
     seen.add(key);
     results.push(r);
   };
+
+  // 0. 問題的類型（怎麼做、在哪裡、怎麼打…）：先找那一頁裡對應的段落，例如「熔爐怎麼做」找 Furnace 頁的合成段落
+  const it = intent.map(ftsTerm).filter(Boolean);
+  if (it.length) {
+    for (const p of pages.slice(0, 2)) {
+      const t = ftsTerm(p);
+      if (!t) continue;
+      const r = await db.prepare(
+        `SELECT page, heading, body, url, revid, fetched FROM kb WHERE kb MATCH ? AND game=? ORDER BY bm25(kb, 0, 10.0, 6.0, 1.0) LIMIT 6`
+      ).bind(`page:${t} AND (${it.join(' OR ')})`, game).all();
+      const exact = r.results.filter((x) => x.page.toLowerCase() === String(p).toLowerCase());
+      for (const x of exact.filter((y) => sourceKind(y.revid) === 'en').slice(0, 2)) add(x);
+    }
+  }
 
   // 1. 直接比對頁面名稱：取那一頁開頭的幾段
   for (const p of pages.slice(0, 3)) {

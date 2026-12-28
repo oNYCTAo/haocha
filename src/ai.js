@@ -265,6 +265,19 @@ async function progressText(env, user, game) {
   return `已完成：${doneNames.join('、')}；${next ? `下一階段：${next.t}（${next.g}，需要 ${next.need.join('、')}）` : '已經全部完成'}`;
 }
 
+// 從問題看出想知道哪一類資訊，對應到 wiki 段落常用的英文字
+const INTENTS = [
+  [/怎麼做|怎么做|怎樣做|合成|製作|制作|做法|配方|需要什麼材料|craft|recipe|how (?:do i|to) (?:make|build)/i, ['crafting', 'recipe', 'ingredients']],
+  [/哪裡|哪里|在哪|哪一層|怎麼拿|怎麼取得|取得|獲得|获得|找到|怎麼找|where|obtain|find|get/i, ['obtaining', 'location', 'spawn', 'found', 'generation']],
+  [/怎麼打|怎么打|打敗|擊敗|击败|打倒|打贏|beat|kill|defeat|fight/i, ['attack', 'health', 'strategy', 'behavior', 'damage']],
+  [/用途|怎麼用|怎么用|有什麼用|拿來做|use|usage/i, ['usage']],
+];
+function intentWords(q) {
+  const out = [];
+  for (const [re, words] of INTENTS) if (re.test(q)) out.push(...words);
+  return [...new Set(out)].slice(0, 6);
+}
+
 async function sha256(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -383,8 +396,9 @@ async function prepare(env, user, body) {
   }
 
   const pages = uniq([...glossary, ...plan.pages]).slice(0, 4);
-  const keywords = plan.keywords.slice(0, 5);
-  const chunks = await searchKb(env, game, { pages, keywords });
+  const intent = intentWords(q);
+  const keywords = uniq([...plan.keywords, ...(skipPlan ? intent.slice(0, 2) : [])]).slice(0, 5);
+  const chunks = await searchKb(env, game, { pages, keywords, intent });
   timing.search = Date.now() - t0;
   if (!chunks.length) return { done: { ...fallbackAnswer([], '', { pages, keywords }, lang), mode: 'ai', seen: plan.seen } };
 
