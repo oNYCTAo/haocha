@@ -131,7 +131,8 @@ await t('遊戲代碼錯誤會被擋', async () => {
 });
 await t('每日次數用完會改用一般搜尋，不會壞掉', async () => {
   let last;
-  for (let i = 0; i < 9; i++) last = await alice('/api/ask', { method: 'POST', body: { game: 'dst', question: '烹飪鍋怎麼做' } });
+  // 每題問法不同，才不會直接用快取（快取不算次數）
+  for (let i = 0; i < 9; i++) last = await alice('/api/ask', { method: 'POST', body: { game: 'dst', question: '烹飪鍋怎麼做' + 'ABCDEFGHI'[i] } });
   assert.equal(last.status, 200);
   assert.equal(last.data.mode, 'search');
   assert.ok(last.data.notice.includes('用完'));

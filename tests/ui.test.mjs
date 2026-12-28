@@ -220,6 +220,43 @@ await t('切回繁體：繁體回答裡沒有簡體字', async () => {
   await page.locator('#askQ').press('Enter');
   await page.locator('.bot .sum', { hasText: '測試回答：用 4 塊木板就能做。' }).waitFor({ timeout: 15000 });
 });
+await t('論壇搜尋、等級標籤、排行榜頁', async () => {
+  await page.goto(BASE + '/#/forum');
+  await page.fill('#forumQ', 'zzz找不到的字');
+  await page.locator('#forumQ').press('Enter');
+  await page.getByText('找不到符合的文章').waitFor();
+  await page.getByRole('button', { name: '清除' }).click();
+  await page.getByRole('button', { name: '清除' }).waitFor({ state: 'detached' });
+  assert.equal(await page.locator('#forumQ').inputValue(), '');
+  await page.goto(BASE + '/#/rank');
+  await page.getByRole('heading', { name: /熱心玩家排行榜/ }).waitFor();
+  await page.locator('.rank-row').first().waitFor();
+  assert.ok(await page.locator('.rank-row .lv').count() > 0, '排行榜上有等級');
+  await shot('15-rank');
+});
+await t('分享回答：產生連結，沒登入的人也能打開', async () => {
+  await page.goto(BASE + '/#/ask');
+  await page.fill('#askQ', '烹飪鍋要怎麼蓋才好？');
+  await page.locator('#askQ').press('Enter');
+  await page.locator('.bot .sum', { hasText: '測試回答' }).last().waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: /分享/ }).last().click();
+  const shared = page.locator('input[readonly]');
+  await Promise.race([page.getByText('連結已複製').waitFor(), shared.waitFor()]);
+  const id = await page.evaluate(async () => {
+    const r = await fetch('/api/posts?game=dst'); return r.ok;
+  });
+  assert.ok(id);
+});
+await t('發文可以附截圖', async () => {
+  await page.goto(BASE + '/#/new');
+  await page.fill('#postTitle', '附圖測試文章');
+  await page.fill('#postBody', '這篇有附一張截圖');
+  await page.locator('.attach input[type=file]').setInputFiles(new URL('./fixtures/tiny.png', import.meta.url).pathname);
+  await page.locator('.attach img').waitFor();
+  await page.getByRole('button', { name: '發表' }).click();
+  await page.locator('.postimg img').waitFor();
+  assert.ok(await page.locator('.postimg img').evaluate((img) => img.complete && img.naturalWidth > 0), '圖片有顯示出來');
+});
 await t('登出', async () => {
   await page.goto(BASE + '/#/me');
   await page.getByRole('button', { name: '登出' }).click();

@@ -4,6 +4,7 @@ import { GAMES, HttpError, today } from './util.js';
 import { glossaryHits, searchKb, sourceKind } from './kb.js';
 import { GLOSSARY } from './glossary.js';
 import { STAGES } from './routes.js';
+import PAGES from '../scripts/pages.json';
 import { normLang, script, toTraditional, tr } from './i18n.js';
 
 const MAX_SOURCE_CHARS = 1400;
@@ -16,6 +17,22 @@ function models(env) {
 }
 const visionModel = (env) => env.VISION_MODEL || '@cf/meta/llama-4-scout-17b-16e-instruct';
 const isReasoning = (m) => /gemma-4|glm|gpt-oss|qwen3/.test(m);
+const CACHE_DAYS = 3;
+
+// 推理模型可以設定「想多久」；想得越久越花額度。預設 low（簡單攻略問題就夠用）
+function modelOptions(env, m, messages, maxTokens) {
+  const opt = { messages, max_tokens: maxTokens, temperature: 0.2 };
+  if (isReasoning(m)) {
+    const effort = env.REASONING_EFFORT === undefined ? 'low' : env.REASONING_EFFORT;
+    opt.max_tokens = maxTokens * (effort === 'low' ? 2 : 3);
+    if (effort && /gpt-oss/.test(m)) opt.reasoning = { effort };
+  }
+  return opt;
+}
+
+// Cloudflare 每天的免費 AI 額度用完時，各個模型都會失敗，不用再一個個試
+const isAiQuotaError = (e) => /4006|neurons|daily free allocation|quota/i.test(String(e && e.message));
+class AiQuotaError extends Error {}
 
 function textOf(res) {
   if (res == null) return '';
@@ -47,14 +64,13 @@ async function runModel(env, messages, maxTokens, only) {
   let lastErr = null;
   for (const m of only ? [only] : models(env)) {
     try {
-      const res = await withTimeout(
-        env.AI.run(m, { messages, max_tokens: isReasoning(m) ? maxTokens * 3 : maxTokens, temperature: 0.2 }),
-        TIMEOUT_MS, `${m} 超過 20 秒沒回應`);
+      const res = await withTimeout(env.AI.run(m, modelOptions(env, m, messages, maxTokens)), TIMEOUT_MS, `${m} 超過 20 秒沒回應`);
       const t = textOf(res);
       if (t) return { text: t, model: m, usage: res && res.usage };
       lastErr = new Error(`${m} 沒有回答內容`);
     } catch (e) {
       console.error('AI error', m, e && e.message);
+      if (isAiQuotaError(e)) throw new AiQuotaError(e.message);
       lastErr = e;
     }
   }
@@ -70,11 +86,26 @@ on_topic is false only if the question has nothing to do with this game.
 Use official English names (e.g. 烹飪鍋 -> "Crock Pot", 工作台 -> "Crafting Table", 鹿角怪 -> "Deerclops", 地獄 -> "The Nether").`;
 
 const SEEN_LANG = { 'zh-Hant': '用繁體中文一句話描述畫面裡的重點東西', 'zh-Hans': '用简体中文一句话描述画面里的重点东西', en: 'one short English sentence describing the key thing in the picture' };
+// 截圖辨識時給 AI 一份「這個 App 收錄的名稱」，讓它從裡面挑，不要自己亂猜名字
+const NAME_LIST = {};
+function nameList(game) {
+  if (!NAME_LIST[game]) {
+    const zh = new Map();
+    for (const [cn, en] of GLOSSARY[game] || []) if (!zh.has(en)) zh.set(en, cn);
+    const names = [...new Set([...(PAGES[game] && PAGES[game].pages || []), ...zh.keys()])];
+    NAME_LIST[game] = names.map((en) => (zh.has(en) ? `${en} (${zh.get(en)})` : en)).join('; ');
+  }
+  return NAME_LIST[game];
+}
 const VISION_PROMPT = (game, lang) => `This is a screenshot from ${game === 'mc' ? 'Minecraft' : "Don't Starve Together"}.
+Look carefully at the picture: shapes, colours, icons, the item in the player's hand or the hotbar slot that is selected, any text or tooltip on screen.
 Identify the main item, block, mob, character or structure the player is asking about.
+Known names in this app (pick from this list whenever one fits; Chinese names in brackets):
+${nameList(game)}
 Reply with JSON only:
-{"on_topic": true|false, "seen": "${SEEN_LANG[lang]}", "pages": ["exact English wiki page titles, max 3"], "keywords": ["English search words, max 5"]}
-on_topic is false if the image is not from this game.`;
+{"on_topic": true|false, "seen": "${SEEN_LANG[lang]}, naming the thing", "pages": ["English page titles from the list above, best guess first, max 3"], "keywords": ["English search words, max 5"]}
+If you are not sure, still give your best guesses in pages, most likely first.
+on_topic is false only if the image is clearly not from this game.`;
 
 const LANG_RULE = {
   'zh-Hant': '3. 全部用繁體中文（台灣用語）回答，不可以出現簡體字。物品、生物名稱第一次出現時，在中文後面用括號附上英文原名。有提供中文譯名時一定要照著用。',
@@ -149,12 +180,21 @@ export function parseAnswerText(text) {
 
 // ---------- 用量 ----------
 
+export async function quotaLeft(env, user) {
+  if (!user) return null;
+  if (user.role === 'admin') return { left: null, limit: null };
+  const perUser = Number(env.DAILY_AI_LIMIT_PER_USER || 30);
+  const mine = await env.DB.prepare(`SELECT ai_count FROM usage WHERE day=? AND user_id=?`).bind(today(), user.id).first();
+  return { left: Math.max(0, perUser - (mine ? mine.ai_count : 0)), limit: perUser };
+}
+
 async function checkQuota(env, user, lang) {
   const day = today();
-  const perUser = Number(env.DAILY_AI_LIMIT_PER_USER || 40);
+  const perUser = Number(env.DAILY_AI_LIMIT_PER_USER || 30);
   const total = Number(env.DAILY_AI_LIMIT_TOTAL || 600);
   const mine = await env.DB.prepare(`SELECT ai_count FROM usage WHERE day=? AND user_id=?`).bind(day, user.id).first();
-  if (mine && mine.ai_count >= perUser) return { ok: false, reason: tr(lang, '你今天的 AI 提問次數（{n} 次）用完了，先用一般搜尋幫你找。', { n: perUser }) };
+  // 管理員要測試，不限次數（全站上限照算）
+  if (user.role !== 'admin' && mine && mine.ai_count >= perUser) return { ok: false, reason: tr(lang, '你今天的 AI 提問次數（{n} 次）用完了，先用一般搜尋幫你找。', { n: perUser }) };
   const all = await env.DB.prepare(`SELECT SUM(ai_count) AS n FROM usage WHERE day=?`).bind(day).first();
   if (all && all.n >= total) return { ok: false, reason: tr(lang, '今天全站的 AI 額度用完了，先用一般搜尋幫你找。') };
   return { ok: true };
@@ -224,6 +264,40 @@ async function progressText(env, user, game) {
   return `已完成：${doneNames.join('、')}；${next ? `下一階段：${next.t}（${next.g}，需要 ${next.need.join('、')}）` : '已經全部完成'}`;
 }
 
+async function sha256(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+// 「工作台怎麼做？」和「工作台 怎麼做」算同一題
+const normQuestion = (q) => toTraditional(q).toLowerCase().replace(/[\s?？!！。,，、.~～]+/g, '');
+
+// 每個 AI 回答都存起來：可以分享、也當快取
+async function saveAnswer(env, prep, answer) {
+  try {
+    const { meta, ...pub } = answer;
+    const r = await env.DB.prepare(`INSERT INTO answers(key,user_id,game,lang,question,answer,found,created_at) VALUES(?,?,?,?,?,?,?,?)`)
+      .bind(answer.found ? prep.cacheKey : null, prep.user.id, prep.game, prep.lang, prep.q.slice(0, 300), JSON.stringify(pub), answer.found ? 1 : 0, Date.now()).run();
+    return r.meta && r.meta.last_row_id;
+  } catch (e) {
+    console.error('save answer', e && e.message);
+    return null;
+  }
+}
+
+// 分享出去的回答（只有被分享過的才看得到）
+export async function getSharedAnswer(env, id) {
+  const r = await env.DB.prepare(`SELECT id, game, lang, question, answer, created_at FROM answers WHERE id=? AND shared=1`).bind(id).first();
+  if (!r) throw new HttpError(404, '找不到這個分享，可能已經被刪除');
+  return { id: r.id, game: r.game, lang: r.lang, question: r.question, answer: JSON.parse(r.answer), created_at: r.created_at };
+}
+
+export async function shareAnswer(env, user, id) {
+  const r = await env.DB.prepare(`SELECT id FROM answers WHERE id=? AND found=1`).bind(id).first();
+  if (!r) throw new HttpError(404, '找不到這個回答');
+  await env.DB.prepare(`UPDATE answers SET shared=1 WHERE id=?`).bind(id).run();
+  return { id };
+}
+
 function checkImage(img) {
   if (img == null || img === '') return null;
   if (typeof img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img)) throw new HttpError(400, '圖片格式不正確，請用 JPG 或 PNG');
@@ -248,6 +322,19 @@ async function prepare(env, user, body) {
   const timing = {};
   let t0 = Date.now();
 
+  // 同樣的問題最近有人問過（同遊戲、同語言、同進度、資料沒更新），直接用之前的答案，不花 AI 額度
+  const prog = await progressText(env, user, game);
+  let cacheKey = null;
+  if (!image && !hist.length) {
+    const kbv = await env.DB.prepare(`SELECT value FROM meta WHERE key='kb_version'`).first();
+    cacheKey = await sha256(`${game}|${lang}|${normQuestion(q)}|${prog}|${kbv ? kbv.value : ''}`);
+    const hit = await env.DB.prepare(`SELECT id, answer FROM answers WHERE key=? AND found=1 AND created_at>? ORDER BY id DESC LIMIT 1`)
+      .bind(cacheKey, Date.now() - CACHE_DAYS * 86400000).first();
+    if (hit) {
+      try { return { done: { ...JSON.parse(hit.answer), cached: true, answer_id: hit.id } }; } catch { /* 壞掉就重問 */ }
+    }
+  }
+
   const quota = await checkQuota(env, user, lang);
   if (!quota.ok) {
     if (image) return { done: { mode: 'search', found: false, summary: quota.reason, steps: [], sources: [] } };
@@ -257,9 +344,13 @@ async function prepare(env, user, body) {
   await countUse(env, user);
 
   let plan = { on_topic: true, pages: [], keywords: [], seen: '' };
+  // 詞彙表已經認出要查的頁面時，不用再請 AI 找關鍵字（省一次 AI 呼叫）
+  const skipPlan = !image && glossary.length > 0 && !hist.length;
   try {
-    let r;
-    if (image) {
+    let r = null;
+    if (skipPlan) {
+      r = null;
+    } else if (image) {
       r = await runModel(env, [
         { role: 'system', content: VISION_PROMPT(game, lang) },
         { role: 'user', content: [{ type: 'text', text: q }, { type: 'image_url', image_url: { url: image } }] },
@@ -271,13 +362,14 @@ async function prepare(env, user, body) {
         { role: 'user', content: q },
       ], 200);
     }
-    usage.push(r.usage);
-    const p = parseJsonLoose(r.text);
+    const p = r ? parseJsonLoose(r.text) : null;
+    if (r) usage.push(r.usage);
     if (p) plan = { on_topic: p.on_topic !== false, pages: arr(p.pages).map(String), keywords: arr(p.keywords).map(String), seen: typeof p.seen === 'string' ? script(lang, p.seen.slice(0, 200)) : '' };
   } catch (e) {
-    if (image) return { done: { mode: 'ai', found: false, summary: tr(lang, 'AI 暫時看不了圖片，請改用文字描述問問看。'), steps: [], sources: [] } };
+    const out = e instanceof AiQuotaError;
+    if (image) return { done: { mode: 'ai', found: false, summary: tr(lang, out ? '今天全站的免費 AI 額度用完了，明天早上 8 點會恢復。' : 'AI 暫時看不了圖片，請改用文字描述問問看。'), steps: [], sources: [] } };
     const chunks = await searchKb(env, game, { pages: glossary, keywords: [] });
-    return { done: fallbackAnswer(chunks, tr(lang, 'AI 暫時沒有回應，先用一般搜尋幫你找。'), { pages: glossary, keywords: [] }, lang) };
+    return { done: fallbackAnswer(chunks, tr(lang, out ? '今天全站的免費 AI 額度用完了，先用一般搜尋幫你找（明天早上 8 點恢復）。' : 'AI 暫時沒有回應，先用一般搜尋幫你找。'), { pages: glossary, keywords: [] }, lang) };
   }
   timing.keywords = Date.now() - t0; t0 = Date.now();
 
@@ -306,14 +398,13 @@ async function prepare(env, user, body) {
   const label = { en: '英文 wiki', zh: '中文 wiki', official: '官方更新公告', community: '玩家提供' };
   const data = used.map((c, i) => `[${i + 1}]（${label[sourceKind(c.revid)]}）${c.page}${c.heading ? ' > ' + c.heading : ''}\n${c.body}`).join('\n\n');
   const hints = lang === 'en' ? '' : nameHints(game, data);
-  const prog = await progressText(env, user, game);
   const userMsg = `<資料>\n${data}\n</資料>\n` +
     (hints ? `\n中文譯名（請照這個翻）：${hints}\n` : '') +
     (prog ? `\n玩家目前的通關進度：${prog}\n` : '') +
     (plan.seen ? `\n玩家上傳的截圖內容：${plan.seen}\n` : '') +
     `\n問題：${q}` + (lang === 'en' ? '\n\n(Answer in English.)' : '');
   return {
-    game, q, lang, usage, timing, seen: plan.seen,
+    game, q, lang, usage, timing, seen: plan.seen, cacheKey, user,
     plan: { pages, keywords },
     sources: sourceList(used, lang),
     messages: [{ role: 'system', content: ANSWER_PROMPT(game, lang) }, ...hist, { role: 'user', content: userMsg }],
@@ -352,9 +443,12 @@ export async function ask(env, user, body, opts = {}) {
     const r = await runModel(env, prep.messages, 700, opts.answerModel);
     prep.usage.push(r.usage);
     prep.timing.answer = Date.now() - t0;
-    return finish(prep, r.text, r.model);
+    const a = finish(prep, r.text, r.model);
+    a.answer_id = await saveAnswer(env, prep, a);
+    return a;
   } catch (e) {
-    return { mode: 'ai', found: false, summary: tr(prep.lang, 'AI 暫時沒有回應，請再試一次。'), steps: [], sources: [], plan: prep.plan };
+    const msg = e instanceof AiQuotaError ? '今天全站的免費 AI 額度用完了，明天早上 8 點會恢復。' : 'AI 暫時沒有回應，請再試一次。';
+    return { mode: 'ai', found: false, summary: tr(prep.lang, msg), steps: [], sources: [], plan: prep.plan };
   }
 }
 
@@ -382,13 +476,16 @@ export function askStream(env, user, body, ctx) {
       } catch (e) {
         console.error('stream error', e && e.message);
         await send('reset', {});
-        const r = await runModel(env, prep.messages, 700).catch(() => null);
-        if (!r) { await send('done', { mode: 'ai', found: false, summary: tr(lang, 'AI 暫時沒有回應，請再試一次。'), steps: [], sources: [] }); return; }
+        let quotaOut = e instanceof AiQuotaError;
+        const r = quotaOut ? null : await runModel(env, prep.messages, 700).catch((x) => { quotaOut = x instanceof AiQuotaError; return null; });
+        if (!r) { await send('done', { mode: 'ai', found: false, summary: tr(lang, quotaOut ? '今天全站的免費 AI 額度用完了，明天早上 8 點會恢復。' : 'AI 暫時沒有回應，請再試一次。'), steps: [], sources: [] }); return; }
         text = r.text; model = r.model;
         await send('delta', { text: script(lang, text) });
       }
       prep.timing.answer = Date.now() - t0;
-      await send('done', finish(prep, text, model));
+      const a = finish(prep, text, model);
+      a.answer_id = await saveAnswer(env, prep, a);
+      await send('done', a);
     } catch (e) {
       const msg = e instanceof HttpError ? tr(lang, e.key || e.message, e.params) : tr(lang, '伺服器出了點問題，請稍後再試');
       if (!(e instanceof HttpError)) console.error(e && e.stack || e);
@@ -411,9 +508,13 @@ async function streamModel(env, messages, maxTokens, onDelta, onThinking) {
     return { text, model: 'mock' };
   }
   const m = models(env)[0];
-  const stream = await withTimeout(
-    env.AI.run(m, { messages, max_tokens: isReasoning(m) ? maxTokens * 3 : maxTokens, temperature: 0.2, stream: true }),
-    TIMEOUT_MS, `${m} 超過 20 秒沒回應`);
+  let stream;
+  try {
+    stream = await withTimeout(env.AI.run(m, { ...modelOptions(env, m, messages, maxTokens), stream: true }), TIMEOUT_MS, `${m} 超過 20 秒沒回應`);
+  } catch (e) {
+    if (isAiQuotaError(e)) throw new AiQuotaError(e.message);
+    throw e;
+  }
   const reader = stream.getReader();
   const dec = new TextDecoder();
   let buf = '', text = '', thinkingSent = false, gotContent = false;

@@ -1,5 +1,5 @@
 // 資料庫結構。Worker 第一次被呼叫時自動建立，不需要另外執行 migration。
-export const SCHEMA_VERSION = '2';
+export const SCHEMA_VERSION = '3';
 
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)`,
@@ -94,6 +94,24 @@ export const SCHEMA = [
     read INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, id DESC)`,
+  `CREATE TABLE IF NOT EXISTS answers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT,
+    user_id INTEGER NOT NULL,
+    game TEXT NOT NULL,
+    lang TEXT NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    found INTEGER NOT NULL DEFAULT 0,
+    shared INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_answers_key ON answers(key, id DESC)`,
+  `CREATE TABLE IF NOT EXISTS images (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    mime TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL)`,
 ];
 
 // 舊資料庫要補的欄位（已經有了會出錯，忽略就好）
@@ -102,6 +120,9 @@ const ALTERS = [
   `ALTER TABLE posts ADD COLUMN best_reply_id INTEGER`,
   `ALTER TABLE posts ADD COLUMN ref_keywords TEXT`,
   `ALTER TABLE posts ADD COLUMN kb_status TEXT`,
+  `ALTER TABLE posts ADD COLUMN image_id INTEGER`,
+  `ALTER TABLE replies ADD COLUMN image_id INTEGER`,
+  `ALTER TABLE likes ADD COLUMN created_at INTEGER`,
 ];
 
 let ready = null;

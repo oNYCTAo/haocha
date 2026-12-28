@@ -17,6 +17,8 @@ for (const m of app.matchAll(/\bt\(p\.bounty \? '([^']*)' : '([^']*)'/g)) { add(
 const head = app.split('const state = {')[0];
 for (const m of head.matchAll(/'((?:[^'\\]|\\.)*)'/g)) add(m[1]);
 const bounty = app.match(/const BOUNTY_TEXT = '((?:[^'\\]|\\.)*)'/);
+const lvl = app.match(/const LEVEL_NAMES = \[([^\]]*)\]/);
+for (const m of lvl[1].matchAll(/'([^']*)'/g)) add(m[1]);
 add(bounty[1]);
 
 // 頁面上固定的文字

@@ -62,8 +62,16 @@ await t('串流會先送進度訊息，再一段一段送答案，最後送完�
   assert.equal(r.done.progress_note, '');
   assert.equal(r.done.sources[0].page, 'Crafting Table');
 });
+await t('同樣的問題再問一次直接用之前的答案，不花次數', async () => {
+  const before = (await asker('/api/me')).data.quota.left;
+  const r = await asker.stream({ game: 'mc', question: '工作台 怎麼做' });
+  assert.equal(r.done.cached, true);
+  assert.equal(r.done.summary, '測試回答：用 4 塊木板就能做。');
+  assert.ok(r.done.answer_id > 0);
+  assert.equal((await asker('/api/me')).data.quota.left, before);
+});
 await t('同一頁的中文 wiki 也一起當出處，名稱和授權正確', async () => {
-  const r = await asker.stream({ game: 'mc', question: '工作台怎麼做？' });
+  const r = await asker.stream({ game: 'mc', question: '工作台要怎麼合成？' });
   const src = r.events.find((e) => e.event === 'sources').data.sources;
   const zh = src.find((s) => s.kind === 'zh');
   assert.ok(zh, JSON.stringify(src));

@@ -14,13 +14,22 @@ export async function listPosts(env, user, params) {
   if (before) { where.push('p.id < ?'); args.push(before); }
   if (mine && user) { where.push('p.user_id = ?'); args.push(user.id); }
   if (params.get('bounty') === '1') where.push('p.bounty = 1');
+  // 搜尋：標題、內容、原本的問題裡有關鍵字（每個詞都要有）
+  const q = (params.get('q') || '').trim().slice(0, 50);
+  if (q) {
+    for (const w of q.split(/\s+/).slice(0, 4)) {
+      const like = '%' + w.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+      where.push(`(p.title LIKE ? ESCAPE '\\' OR p.body LIKE ? ESCAPE '\\' OR IFNULL(p.ref_question,'') LIKE ? ESCAPE '\\')`);
+      args.push(like, like, like);
+    }
+  }
   const rows = await env.DB.prepare(
     `SELECT p.id, p.game, p.category, p.title, substr(p.body,1,120) AS preview, p.created_at, p.reply_count, p.like_count,
-            p.bug_type, p.bug_status, p.bounty, p.best_reply_id, p.kb_status, u.username
+            p.bug_type, p.bug_status, p.bounty, p.best_reply_id, p.kb_status, p.image_id, p.user_id, u.username
      FROM posts p JOIN users u ON u.id = p.user_id
      WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT ${PAGE + 1}`
   ).bind(...args).all();
-  const items = rows.results.slice(0, PAGE);
+  const items = await withLevels(env.DB, rows.results.slice(0, PAGE));
   return { items, more: rows.results.length > PAGE };
 }
 
@@ -31,15 +40,17 @@ export async function getPost(env, user, id) {
   ).bind(id).first();
   if (!post) throw new HttpError(404, '找不到這篇文章，可能已經被刪除');
   const replies = await env.DB.prepare(
-    `SELECT r.id, r.body, r.created_at, r.user_id, u.username FROM replies r JOIN users u ON u.id = r.user_id
+    `SELECT r.id, r.body, r.created_at, r.user_id, r.image_id, u.username FROM replies r JOIN users u ON u.id = r.user_id
      WHERE r.post_id = ? ORDER BY r.id LIMIT 300`
   ).bind(id).all();
   let liked = false;
   if (user) liked = !!(await env.DB.prepare(`SELECT 1 FROM likes WHERE post_id=? AND user_id=?`).bind(id, user.id).first());
   const canModerate = !!user && user.role === 'admin';
+  const [p2] = await withLevels(env.DB, [post]);
+  const rs = await withLevels(env.DB, replies.results);
   return {
-    post: { ...post, mine: !!user && post.user_id === user.id, liked },
-    replies: replies.results.map((r) => ({ ...r, mine: !!user && r.user_id === user.id })),
+    post: { ...p2, mine: !!user && post.user_id === user.id, liked },
+    replies: rs.map((r) => ({ ...r, mine: !!user && r.user_id === user.id })),
     canModerate,
   };
 }
@@ -57,10 +68,11 @@ export async function createPost(env, user, body) {
     if (body.ref_question) ref_question = str(body.ref_question, { max: 300, name: '原本的問題' });
     if (body.ref_answer) ref_answer = str(body.ref_answer, { max: 3000, name: '原本的回答' });
   }
+  const image_id = await ownImage(env.DB, user, body.image_id);
   const r = await env.DB.prepare(
-    `INSERT INTO posts(game,category,title,body,user_id,created_at,bug_type,bug_status,ref_question,ref_answer)
-     VALUES(?,?,?,?,?,?,?,?,?,?)`
-  ).bind(game, category, title, text, user.id, now(), bug_type, bug_status, ref_question, ref_answer).run();
+    `INSERT INTO posts(game,category,title,body,user_id,created_at,bug_type,bug_status,ref_question,ref_answer,image_id)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?)`
+  ).bind(game, category, title, text, user.id, now(), bug_type, bug_status, ref_question, ref_answer, image_id).run();
   return { id: r.meta.last_row_id };
 }
 
@@ -70,8 +82,9 @@ export async function addReply(env, user, postId, body) {
   const text = str(body.body, { min: 1, max: 1500, name: '回覆' });
   const exists = await env.DB.prepare(`SELECT id, user_id, title, bounty FROM posts WHERE id=?`).bind(postId).first();
   if (!exists) throw new HttpError(404, '找不到這篇文章');
+  const image_id = await ownImage(env.DB, user, body.image_id);
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO replies(post_id,user_id,body,created_at) VALUES(?,?,?,?)`).bind(postId, user.id, text, now()),
+    env.DB.prepare(`INSERT INTO replies(post_id,user_id,body,created_at,image_id) VALUES(?,?,?,?,?)`).bind(postId, user.id, text, now(), image_id),
     env.DB.prepare(`UPDATE posts SET reply_count = reply_count + 1 WHERE id=?`).bind(postId),
   ]);
   await notify(env.DB, exists.user_id, user.id,
@@ -91,7 +104,7 @@ export async function toggleLike(env, user, postId) {
     ]);
   } else {
     await env.DB.batch([
-      env.DB.prepare(`INSERT OR IGNORE INTO likes(post_id,user_id) VALUES(?,?)`).bind(postId, user.id),
+      env.DB.prepare(`INSERT OR IGNORE INTO likes(post_id,user_id,created_at) VALUES(?,?,?)`).bind(postId, user.id, now()),
       env.DB.prepare(`UPDATE posts SET like_count = like_count + 1 WHERE id=?`).bind(postId),
     ]);
   }
@@ -302,4 +315,74 @@ export async function pendingKb(env) {
      WHERE p.kb_status='pending' ORDER BY p.id DESC LIMIT 30`
   ).all();
   return r.results;
+}
+
+// ---------- 圖片（發文、回覆可以附一張截圖） ----------
+const MAX_IMAGE = 700_000; // data URL 長度上限（約 500 KB）
+
+export async function uploadImage(env, user, body) {
+  await rateLimit(env.DB, `img:${user.id}`, 10, 600000);
+  const m = typeof body.image === 'string' && body.image.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) throw new HttpError(400, '圖片格式不正確，請用 JPG 或 PNG');
+  if (body.image.length > MAX_IMAGE) throw new HttpError(400, '圖片太大了，請換一張小一點的');
+  const r = await env.DB.prepare(`INSERT INTO images(user_id,mime,data,created_at) VALUES(?,?,?,?)`).bind(user.id, m[1], m[2], now()).run();
+  return { id: r.meta.last_row_id };
+}
+
+// 只能附自己上傳的圖
+async function ownImage(db, user, id) {
+  if (id == null || id === '') return null;
+  const row = await db.prepare(`SELECT id FROM images WHERE id=? AND user_id=?`).bind(int(id), user.id).first();
+  if (!row) throw new HttpError(400, '圖片不正確');
+  return row.id;
+}
+
+export async function getImage(env, id) {
+  const row = await env.DB.prepare(`SELECT mime, data FROM images WHERE id=?`).bind(int(id)).first();
+  if (!row) return new Response('not found', { status: 404 });
+  const bin = Uint8Array.from(atob(row.data), (c) => c.charCodeAt(0));
+  return new Response(bin, { headers: { 'content-type': row.mime, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
+}
+
+// ---------- 積分、等級、排行榜 ----------
+// 發文 2 分、回覆 1 分、文章被按讚 1 分、回答被選為最佳解答 10 分、被收進 AI 資料庫再加 20 分
+export const LEVELS = [0, 10, 30, 60, 100, 200];
+export const levelOf = (pts) => LEVELS.filter((x) => pts >= x).length;
+
+function pointsSql(since) {
+  const t = since ? ' AND {a}.created_at >= ' + Number(since) : '';
+  const c = (a) => t.replace('{a}', a);
+  return `(SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id AND p.bounty=0${c('p')}) * 2
+    + (SELECT COUNT(*) FROM replies r WHERE r.user_id=u.id${c('r')})
+    + (SELECT COUNT(*) FROM likes l JOIN posts p ON p.id=l.post_id WHERE p.user_id=u.id AND l.user_id<>u.id${since ? ' AND l.created_at >= ' + Number(since) : ''})
+    + (SELECT COUNT(*) FROM posts p JOIN replies r ON r.id=p.best_reply_id WHERE r.user_id=u.id${c('r')}) * 10
+    + (SELECT COUNT(*) FROM posts p JOIN replies r ON r.id=p.best_reply_id WHERE r.user_id=u.id AND p.kb_status='added'${c('r')}) * 20`;
+}
+
+export async function pointsOf(db, userIds) {
+  const ids = [...new Set(userIds.filter((x) => Number.isInteger(x)))].slice(0, 90);
+  if (!ids.length) return new Map();
+  const r = await db.prepare(`SELECT u.id, ${pointsSql()} AS pts FROM users u WHERE u.id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+  return new Map(r.results.map((x) => [x.id, x.pts]));
+}
+
+async function withLevels(db, rows) {
+  const pts = await pointsOf(db, rows.map((r) => r.user_id));
+  return rows.map((r) => ({ ...r, level: levelOf(pts.get(r.user_id) || 0) }));
+}
+
+export async function leaderboard(env, user) {
+  const week = now() - 7 * 86400000;
+  const [w, all] = await Promise.all([
+    env.DB.prepare(`SELECT * FROM (SELECT u.id, u.username, ${pointsSql(week)} AS pts FROM users u) WHERE pts > 0 ORDER BY pts DESC, id LIMIT 10`).all(),
+    env.DB.prepare(`SELECT * FROM (SELECT u.id, u.username, ${pointsSql()} AS pts FROM users u) WHERE pts > 0 ORDER BY pts DESC, id LIMIT 10`).all(),
+  ]);
+  const shape = (rows) => rows.results.map((x) => ({ username: x.username, points: x.pts, level: levelOf(x.pts), me: !!user && x.id === user.id }));
+  let mine = null;
+  if (user) {
+    const p = (await pointsOf(env.DB, [user.id])).get(user.id) || 0;
+    const lv = levelOf(p);
+    mine = { points: p, level: lv, next: LEVELS[lv] ?? null };
+  }
+  return { week: shape(w), all: shape(all), mine, levels: LEVELS };
 }

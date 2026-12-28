@@ -1,7 +1,7 @@
 import { ensureSchema } from './schema.js';
 import { HttpError, GAMES, json, int, now, oneOf, readJson, str, rateLimit } from './util.js';
 import { currentUser, login, logout, register, requireAdmin, requireUser } from './auth.js';
-import { ask, askStream, aiCheck } from './ai.js';
+import { ask, askStream, aiCheck, getSharedAnswer, quotaLeft, shareAnswer } from './ai.js';
 import { importStep, kbStatus, searchKb, glossaryHits } from './kb.js';
 import * as forum from './forum.js';
 import { STAGES } from './routes.js';
@@ -26,7 +26,9 @@ async function handleApi(request, env, ctx) {
   let m;
 
   // --- 會員 ---
-  if (path === '/api/me' && method === 'GET') return json({ user, unread: user ? await forum.unreadCount(env, user) : 0 });
+  if (path === '/api/me' && method === 'GET') {
+    return json({ user, unread: user ? await forum.unreadCount(env, user) : 0, quota: await quotaLeft(env, user) });
+  }
   if (path === '/api/register' && method === 'POST') return register(env, request, body);
   if (path === '/api/login' && method === 'POST') return login(env, request, body);
   if (path === '/api/logout' && method === 'POST') return logout(env, request);
@@ -41,6 +43,15 @@ async function handleApi(request, env, ctx) {
     await rateLimit(env.DB, `ask:${user.id}`, Number(env.ASK_PER_MINUTE || 8), 60000);
     return askStream(env, user, { ...body, lang: normLang(body.lang || lang) }, ctx);
   }
+
+  // --- 分享回答 ---
+  if ((m = path.match(/^\/api\/answers\/(\d+)\/share$/)) && method === 'POST') { requireUser(user); return json(await shareAnswer(env, user, int(m[1]))); }
+  if ((m = path.match(/^\/api\/answers\/(\d+)$/)) && method === 'GET') return json(await getSharedAnswer(env, int(m[1])));
+
+  // --- 圖片、排行榜 ---
+  if (path === '/api/images' && method === 'POST') return json(await forum.uploadImage(env, requireUser(user), body));
+  if ((m = path.match(/^\/api\/images\/(\d+)$/)) && method === 'GET') return forum.getImage(env, m[1]);
+  if (path === '/api/leaderboard' && method === 'GET') return json(await forum.leaderboard(env, user));
 
   // --- 懸賞、最佳解答、檢舉、通知 ---
   if (path === '/api/bounty' && method === 'POST') return json(await forum.createBounty(env, requireUser(user), body));

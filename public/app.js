@@ -87,7 +87,7 @@ function logoMini() {
   const span = h('span', { class: 'logo', 'aria-hidden': 'true' });
   const ns = 'http://www.w3.org/2000/svg';
   const s = document.createElementNS(ns, 'svg');
-  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', '#F2994A'); s.setAttribute('stroke-width', '2.6'); s.setAttribute('stroke-linecap', 'round');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', '#FDE68A'); s.setAttribute('stroke-width', '2.6'); s.setAttribute('stroke-linecap', 'round');
   const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', '10.5'); c.setAttribute('cy', '10.5'); c.setAttribute('r', '6');
   const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M15 15l5 5');
   s.append(c, p); span.append(s);
@@ -128,7 +128,7 @@ async function api(path, { method = 'GET', body } = {}) {
 }
 
 async function refreshUser() {
-  try { const r = await api('/api/me'); state.user = r.user; setBell(r.unread || 0); } catch { state.user = null; }
+  try { const r = await api('/api/me'); state.user = r.user; state.quota = r.quota; setBell(r.unread || 0); } catch { state.user = null; state.quota = null; }
   state.userLoaded = true;
 }
 
@@ -213,6 +213,8 @@ const routes = [
   [/^\/me$/, viewMe, 'me'],
   [/^\/admin$/, viewAdmin, 'me'],
   [/^\/notices$/, viewNotices, 'me'],
+  [/^\/rank$/, viewRank, 'me'],
+  [/^\/s\/(\d+)$/, viewShare, 'ask'],
 ];
 
 let renderId = 0;
@@ -227,7 +229,7 @@ async function route() {
   });
   $('#gameName').textContent = gameShort(state.game);
   if (!state.userLoaded) await refreshUser();
-  else if (state.user) api('/api/me').then((r) => setBell(r.unread || 0)).catch(() => {});
+  else if (state.user) api('/api/me').then((r) => { setBell(r.unread || 0); state.quota = r.quota; }).catch(() => {});
   else setBell(0);
   const view = $('#view');
   const out = h('div', { class: 'stack', style: 'gap:18px' });
@@ -237,6 +239,7 @@ async function route() {
     out.replaceChildren(h('div', { class: 'card' }, e.message || t('載入失敗')));
   }
   if (id !== renderId) return; // 使用者已經切到別頁
+  view.classList.toggle('narrow', out.classList.contains('narrow'));
   view.replaceChildren(...out.childNodes);
   if (fn !== viewAsk) window.scrollTo(0, 0);
 }
@@ -248,20 +251,25 @@ async function viewHome(out) {
   const input = h('input', { id: 'homeQ', type: 'text', placeholder: t('例如：{q}', { q: t(HOT[g][0]) }), autocomplete: 'off', 'aria-label': t('輸入問題'), maxlength: '300' });
   const form = h('form', { class: 'askbox', onsubmit: (e) => { e.preventDefault(); goAsk(input.value); } },
     input, h('button', { class: 'iconbtn', type: 'submit', 'aria-label': t('送出問題') }, svgIcon(SEND)));
-  out.append(
+  out.append(h('section', { class: 'hero' },
+    h('span', { class: 'eyebrow' }, '🌲 ' + t('{game} 攻略', { game: gname(g) })),
     h('div', null,
       h('h1', null, state.user ? t('{name}，今天卡在哪裡？', { name: state.user.username }) : t('今天卡在哪裡？')),
       h('p', { class: 'sub' }, t('問一句，AI 幫你從 wiki 和官方公告找答案。'))),
     form,
     h('div', null, h('p', { class: 'label' }, t('熱門提問')),
-      h('div', { class: 'chips' }, HOT[g].map((q, i) => h('button', { class: 'chip', type: 'button', onclick: () => goAsk(t(q)) }, h('span', { class: 'n' }, i + 1), t(q))))),
-  );
-  const latest = h('div', { class: 'stack' }, h('p', { class: 'muted small' }, t('載入中…')));
-  out.append(h('div', null, h('div', { class: 'spread' }, h('p', { class: 'label', style: 'margin:0' }, t('論壇最新文章')), h('a', { href: '#/forum', class: 'small' }, t('看全部'))), h('div', { style: 'height:10px' }), latest));
+      h('div', { class: 'chips' }, HOT[g].map((q, i) => h('button', { class: 'chip', type: 'button', onclick: () => goAsk(t(q)) }, h('span', { class: 'n' }, i + 1), t(q)))))));
+
+  const latest = h('div', { class: 'grid-posts' }, h('p', { class: 'muted small' }, t('載入中…')));
+  const main = h('div', { class: 'main' },
+    h('div', null, h('div', { class: 'spread' }, h('h2', null, t('論壇最新文章')), h('a', { href: '#/forum', class: 'small' }, t('看全部'))), h('div', { style: 'height:12px' }), latest));
+  const aside = h('div', { class: 'aside' });
+  if (state.user) aside.append(levelCard());
+  aside.append(routeMini(), rankCard());
+  out.append(h('div', { class: 'cols' }, main, aside), footer());
   api(`/api/posts?game=${g}`).then((d) => {
-    latest.replaceChildren(...(d.items.length ? d.items.slice(0, 3).map(postCard) : [h('div', { class: 'empty' }, t('還沒有人發文，來當第一個吧！'))]));
+    latest.replaceChildren(...(d.items.length ? d.items.slice(0, 6).map(postCard) : [h('div', { class: 'empty' }, t('還沒有人發文，來當第一個吧！'))]));
   }).catch(() => latest.replaceChildren(h('p', { class: 'muted small' }, t('論壇暫時載入不了'))));
-  out.append(footer());
 }
 
 function footer() {
@@ -271,6 +279,94 @@ function footer() {
     link(WIKI.dst.url, "Don't Starve Wiki"), t('、'), link(WIKI.dst.zhUrl, t('饑荒中文 Wiki')), t('（CC BY-SA 4.0），'),
     t('以及 Minecraft 與饑荒的官方更新公告（只摘錄重點並附原文連結）。'), h('br'),
     t('好查攻略是學生期末專題，與遊戲公司無關。'));
+}
+
+// ---------- 等級、排行榜的小卡片 ----------
+const LEVEL_NAMES = ['新手冒險者', '見習探索者', '熟練玩家', '攻略達人', '資深嚮導', '傳說攻略王'];
+const levelName = (lv) => t(LEVEL_NAMES[Math.max(0, Math.min(LEVEL_NAMES.length - 1, (lv || 1) - 1))]);
+function lvBadge(lv) {
+  if (!lv) return null;
+  return h('span', { class: `lv l${lv}`, title: levelName(lv) }, 'Lv' + lv);
+}
+
+let rankCache = null;
+async function loadRank(force) {
+  if (!rankCache || force || Date.now() - rankCache.at > 30000) rankCache = { at: Date.now(), p: api('/api/leaderboard') };
+  return rankCache.p;
+}
+
+function levelCard() {
+  const box = h('div', { class: 'card levelcard' }, h('p', { class: 'muted small', style: 'margin:0' }, t('載入中…')));
+  loadRank().then((d) => {
+    const m = d.mine;
+    if (!m) { box.remove(); return; }
+    const prev = d.levels[m.level - 1] || 0;
+    const pct = m.next ? Math.round((m.points - prev) / (m.next - prev) * 100) : 100;
+    box.replaceChildren(
+      h('div', { class: 'spread' }, h('h3', null, '🌱 ' + t('我的等級')), h('a', { href: '#/rank', class: 'small' }, t('排行榜'))),
+      h('div', { class: 'big' }, h('b', null, 'Lv' + m.level), h('span', null, levelName(m.level))),
+      h('div', { class: 'bar' }, h('span', { style: `width:${pct}%` })),
+      h('div', { class: 'muted small' }, m.next ? t('{p} 分，再 {n} 分升級', { p: m.points, n: m.next - m.points }) : t('{p} 分，已經是最高等級！', { p: m.points })),
+      h('div', { class: 'muted small' }, t('回答被選為最佳解答 +10、被收進 AI 資料庫再 +20、發文 +2、回覆 +1、被按讚 +1')));
+  }).catch(() => box.remove());
+  return box;
+}
+
+function rankList(rows) {
+  if (!rows.length) return h('div', { class: 'empty', style: 'padding:14px' }, t('還沒有人上榜，快去論壇回答問題吧！'));
+  return h('div', { class: 'rank' }, rows.map((r, i) => h('div', { class: r.me ? 'rank-row mine' : 'rank-row' },
+    h('span', { class: 'pos' }, i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1),
+    h('span', { class: 'who2' }, h('span', null, r.username), lvBadge(r.level)),
+    h('span', { class: 'pts' }, t('{n} 分', { n: r.points })))));
+}
+
+function rankCard() {
+  let mode = 'week';
+  const body = h('div', null, h('p', { class: 'muted small', style: 'margin:0' }, t('載入中…')));
+  const wk = h('button', { type: 'button', 'aria-pressed': 'true' }, t('本週'));
+  const all = h('button', { type: 'button', 'aria-pressed': 'false' }, t('總榜'));
+  let data = null;
+  const draw = () => {
+    wk.setAttribute('aria-pressed', String(mode === 'week')); all.setAttribute('aria-pressed', String(mode === 'all'));
+    if (data) body.replaceChildren(rankList((mode === 'week' ? data.week : data.all).slice(0, 5)));
+  };
+  wk.addEventListener('click', () => { mode = 'week'; draw(); });
+  all.addEventListener('click', () => { mode = 'all'; draw(); });
+  loadRank().then((d) => { data = d; draw(); }).catch(() => body.replaceChildren(h('p', { class: 'muted small' }, t('載入失敗'))));
+  return h('div', { class: 'card' },
+    h('div', { class: 'card-title' }, h('h3', null, '🏆 ' + t('熱心玩家')), h('div', { class: 'seg' }, wk, all)),
+    body, h('a', { href: '#/rank', class: 'small', style: 'display:block;margin-top:8px' }, t('看完整排行榜 ›')));
+}
+
+function routeMini() {
+  const g = state.game;
+  const box = h('a', { class: 'card', href: '#/route', style: 'text-decoration:none;color:inherit;display:block' },
+    h('h3', null, '🗺️ ' + t('通關路線')), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, g === 'mc' ? t('從出生到拿鞘翅') : t('從出生到挺過第一年')));
+  api(`/api/progress?game=${g}`).then((d) => {
+    const n = d.done.length, total = d.stages.length;
+    const next = d.stages.find((s) => !d.done.includes(s.id));
+    box.append(h('div', { class: 'bar', style: 'margin-top:10px' }, h('span', { style: `width:${Math.round(n / total * 100)}%` })),
+      h('div', { class: 'spread small', style: 'margin-top:6px' }, h('span', { class: 'muted' }, `${n} / ${total}`), next ? h('span', null, t('下一步：{x}', { x: next.t })) : h('span', null, t('全部完成！'))));
+  }).catch(() => {});
+  return box;
+}
+
+// ---------- 排行榜頁 ----------
+async function viewRank(out) {
+  const d = await loadRank(true);
+  out.append(h('div', null, h('h1', null, '🏆 ' + t('熱心玩家排行榜')), h('p', { class: 'sub' }, t('在論壇幫忙回答問題就能累積分數、升級。'))));
+  const main = h('div', { class: 'main' },
+    h('div', { class: 'card' }, h('div', { class: 'card-title' }, h('h3', null, t('本週'))), rankList(d.week)),
+    h('div', { class: 'card' }, h('div', { class: 'card-title' }, h('h3', null, t('總榜'))), rankList(d.all)));
+  const aside = h('div', { class: 'aside' });
+  if (state.user) aside.append(levelCard());
+  aside.append(h('div', { class: 'card' }, h('h3', null, t('等級怎麼算？')),
+    h('ul', { class: 'tips', style: 'margin-top:8px' },
+      h('li', null, t('回答被選為最佳解答 +10')), h('li', null, t('最佳解答被收進 AI 資料庫再 +20')),
+      h('li', null, t('發文 +2、回覆 +1、文章被按讚 +1'))),
+    h('div', { class: 'stack', style: 'margin-top:12px;gap:6px' }, d.levels.map((pts, i) => h('div', { class: 'spread small' },
+      h('span', { class: 'row', style: 'gap:6px' }, lvBadge(i + 1), levelName(i + 1)), h('span', { class: 'muted' }, t('{n} 分', { n: pts })))))));
+  out.append(h('div', { class: 'cols' }, main, aside));
 }
 
 function goAsk(q) {
@@ -294,7 +390,8 @@ async function viewAsk(out) {
       h('div', null, t('嗨！想查{game}的什麼？我會從 {wiki}、{zh} 和官方更新公告找答案並附上出處。也可以按 📷 傳遊戲截圖問我。', { game: gname(g), wiki: WIKI[g].name, zh: t(WIKI[g].zh) })),
       h('div', { class: 'chips' }, HOT[g].slice(0, 3).map((q) => h('button', { class: 'chip', type: 'button', onclick: () => send(t(q)) }, t(q))))));
   }
-  for (const m of chat) msgs.append(m.role === 'user' ? userBubble(m.text, m.image) : answerCard(m.q, m.data));
+  const fixSeen = () => { input.value = t('截圖裡其實是：'); input.focus(); input.setSelectionRange(input.value.length, input.value.length); };
+  for (const m of chat) msgs.append(m.role === 'user' ? userBubble(m.text, m.image) : answerCard(m.q, m.data, { onFix: fixSeen }));
 
   let image = null;
   const preview = h('div', { class: 'imgprev', hidden: true });
@@ -314,12 +411,29 @@ async function viewAsk(out) {
   const input = h('input', { id: 'askQ', type: 'text', placeholder: t('輸入問題，或附上截圖…'), autocomplete: 'off', 'aria-label': t('輸入問題'), maxlength: '300' });
   const btn = h('button', { class: 'iconbtn', type: 'submit', 'aria-label': t('送出問題') }, svgIcon(SEND));
   const form = h('form', { class: 'askbox', onsubmit: (e) => { e.preventDefault(); const v = input.value; input.value = ''; const img = image; image = null; preview.hidden = true; send(v, img); } }, camBtn, input, btn, file);
-  out.append(h('h1', null, t('{game} 攻略問答', { game: gname(g) })), msgs, h('div', { class: 'composer' }, preview, form));
+  const quota = h('p', { class: 'quota', id: 'quota' });
+  const drawQuota = () => {
+    const q = state.quota;
+    quota.textContent = q && q.limit ? t('今天還可以問 AI {n} 題（之前有人問過的問題不扣次數）', { n: q.left }) : '';
+  };
+  drawQuota();
+  const main = h('div', { class: 'main' }, h('h1', null, t('{game} 攻略問答', { game: gname(g) })), msgs, h('div', { class: 'composer' }, preview, form, quota));
+  const aside = h('div', { class: 'aside only-wide' },
+    h('div', { class: 'card' }, h('h3', null, '💡 ' + t('怎麼問比較準？')),
+      h('ul', { class: 'tips', style: 'margin-top:8px' },
+        h('li', null, t('一次問一件事，例如「烹飪鍋怎麼做」')),
+        h('li', null, t('用遊戲裡的名稱，中文或英文都可以')),
+        h('li', null, t('截圖時把想問的東西放在畫面中間，旁邊的提示文字也一起截進去')),
+        h('li', null, t('AI 看錯截圖時，直接打字告訴它正確名稱')))),
+    h('div', { class: 'card' }, h('h3', null, '🔥 ' + t('熱門提問')), h('div', { class: 'chips', style: 'margin-top:10px' },
+      HOT[g].map((q) => h('button', { class: 'chip', type: 'button', onclick: () => send(t(q)) }, t(q))))),
+    routeMini());
+  out.append(h('div', { class: 'cols' }, main, aside));
 
   async function send(q, img) {
     q = (q || '').trim();
     if ((!q && !img) || state.asking) return;
-    if (q.length > 300) { toast('問題最多 300 個字'); return; }
+    if (q.length > 300) { toast(t('問題最多 300 個字')); return; }
     state.asking = true; btn.disabled = true;
     const box = $('#msgs') || msgs;
     const shownQ = q || t('（看這張截圖）');
@@ -350,10 +464,11 @@ async function viewAsk(out) {
     }
     if (!data) data = { error: t('連線中斷了，請再試一次') };
     chat.push({ role: 'bot', q: q || t('（截圖）'), data });
-    const card = answerCard(q || t('（截圖）'), data);
+    const card = answerCard(q || t('（截圖）'), data, { onFix: fixSeen });
     live.replaceWith(card);
     card.scrollIntoView({ block: 'start', behavior: 'smooth' });
     state.asking = false; btn.disabled = false;
+    api('/api/me').then((r) => { state.quota = r.quota; const el = $('#quota'); if (el) drawQuota(); }).catch(() => {});
   }
   if (state.queued) { const q = state.queued; state.queued = null; setTimeout(() => send(q), 0); }
 }
@@ -413,17 +528,17 @@ function renderLive(el, text) {
 }
 
 // 把照片縮小成 1024 像素以內的 JPEG
-async function shrinkImage(file) {
+async function shrinkImage(file, max = 1024, quality = 0.82) {
   if (!/^image\//.test(file.type)) throw new Error(t('請選擇圖片檔'));
   if (file.size > 15e6) throw new Error(t('圖片太大了'));
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error(t('讀不到這張圖片'))); i.src = url; });
-    const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+    const scale = Math.min(1, max / Math.max(img.width, img.height));
     const c = document.createElement('canvas');
     c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.82);
+    return c.toDataURL('image/jpeg', quality);
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -432,14 +547,18 @@ function plainAnswer(d) {
   return [d.summary, ...(d.steps || [])].filter(Boolean).join('\n');
 }
 
-function answerCard(q, d) {
-  const card = h('div', { class: 'bot' }, h('div', { class: 'who' }, logoMini(), d && d.mode === 'search' ? t('好查攻略 · 一般搜尋') : t('好查攻略 AI')));
+function answerCard(q, d, opts = {}) {
+  const card = h('div', { class: 'bot' }, h('div', { class: 'who' }, logoMini(), d && d.mode === 'search' ? t('好查攻略 · 一般搜尋') : t('好查攻略 AI'),
+    d && d.cached ? h('span', { class: 'pill green', style: 'margin-left:auto' }, '⚡ ' + t('之前有人問過，不扣次數')) : null));
   if (!d || d.error) {
     card.append(h('div', null, (d && d.error) || t('發生錯誤，請再試一次。')));
     return card;
   }
   if (d.notice) card.append(h('div', { class: 'note' }, d.notice));
-  if (d.seen) card.append(h('div', { class: 'muted small' }, '👀 ' + t('截圖裡看到：{x}', { x: d.seen })));
+  if (d.seen) {
+    card.append(h('div', { class: 'seen' }, h('span', null, '👀 ' + t('截圖裡看到：{x}', { x: d.seen })),
+      opts.onFix ? h('button', { class: 'btn small secondary', type: 'button', onclick: opts.onFix }, t('看錯了？告訴 AI 正確名稱')) : null));
+  }
   card.append(h('div', { class: 'sum' }, d.summary || t('（沒有內容）')));
   if (d.steps && d.steps.length) card.append(h('ol', null, d.steps.map((s) => h('li', null, s))));
   if (d.excerpts && d.excerpts.length) {
@@ -463,34 +582,71 @@ function answerCard(q, d) {
           note ? h('span', { class: 'muted small' }, '  ' + note) : null);
       })));
   }
+  if (opts.readonly) return card;
   if (d.found && !d.off_topic) {
     const favBtn = h('button', { class: 'btn small secondary', type: 'button' }, t('☆ 收藏'));
     favBtn.addEventListener('click', async () => {
       favBtn.disabled = true;
       try {
         await api('/api/favorites', { method: 'POST', body: { game: state.game, question: q, answer: plainAnswer(d) || d.summary, sources: (d.sources || []).map((s) => ({ page: s.community ? s.heading : s.page, url: s.url })) } });
-        favBtn.textContent = t('★ 已收藏'); toast('已加入收藏');
+        favBtn.textContent = t('★ 已收藏'); toast(t('已加入收藏'));
       } catch (e) { favBtn.disabled = false; toast(e.message); }
     });
     const bugBtn = h('button', { class: 'btn small secondary', type: 'button', onclick: () => {
       state.pendingBug = { question: q, answer: plainAnswer(d) || d.summary };
       location.hash = '#/new';
     } }, t('⚑ 回報錯誤'));
-    card.append(h('div', { class: 'acts' }, favBtn, bugBtn));
+    const acts = h('div', { class: 'acts' }, favBtn);
+    if (d.answer_id) acts.append(shareButton(d.answer_id, q));
+    acts.append(bugBtn);
+    card.append(acts);
   } else if (!d.off_topic && q && q !== t('（截圖）')) {
     // 找不到答案：發起懸賞提問
-    const bountyBtn = h('button', { class: 'btn small accent', type: 'button' }, t('🙋 發起懸賞提問，請玩家幫忙'));
+    const bountyBtn = h('button', { class: 'btn small wood', type: 'button' }, t('🙋 發起懸賞提問，請玩家幫忙'));
     bountyBtn.addEventListener('click', async () => {
       bountyBtn.disabled = true;
       try {
         const r = await api('/api/bounty', { method: 'POST', body: { game: state.game, question: q, plan: d.plan || {} } });
-        toast('已發到論壇，有人回答會通知你');
+        toast(t('已發到論壇，有人回答會通知你'));
         location.hash = `#/post/${r.id}`;
       } catch (e) { bountyBtn.disabled = false; toast(e.message); }
     });
     card.append(h('p', { class: 'muted small', style: 'margin:0' }, t('玩家的回答被選為最佳解答、經管理員確認後，會收進 AI 資料庫。')), h('div', { class: 'acts' }, bountyBtn));
   }
   return card;
+}
+
+// 分享：產生連結，手機上直接叫出分享選單，電腦上複製連結
+function shareButton(id, q) {
+  const b = h('button', { class: 'btn small secondary', type: 'button' }, '🔗 ' + t('分享'));
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      await api(`/api/answers/${id}/share`, { method: 'POST', body: {} });
+      const url = `${location.origin}/#/s/${id}`;
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        try { await navigator.share({ title: t('好查攻略'), text: q, url }); } catch { /* 使用者取消 */ }
+      } else {
+        try { await navigator.clipboard.writeText(url); toast(t('連結已複製，貼給朋友就能看')); }
+        catch { b.replaceWith(h('input', { class: 'mini-select', value: url, readonly: true, style: 'min-width:220px', onfocus: (e) => e.target.select() })); }
+      }
+    } catch (e) { toast(e.message); }
+    b.disabled = false;
+  });
+  return b;
+}
+
+// ---------- 別人分享的回答 ----------
+async function viewShare(out, id) {
+  const d = await api(`/api/answers/${id}`);
+  out.append(h('div', null, h('span', { class: 'pill green' }, '🔗 ' + t('朋友分享的攻略')),
+    h('h1', { style: 'margin-top:10px' }, d.question), h('p', { class: 'sub' }, gname(d.game) + ' · ' + timeAgo(d.created_at))));
+  const main = h('div', { class: 'main' }, h('div', { class: 'msgs' }, userBubble(d.question), answerCard(d.question, d.answer, { readonly: true })));
+  const aside = h('div', { class: 'aside' }, h('div', { class: 'card stack' },
+    h('h3', null, '🌲 ' + t('好查攻略是什麼？')),
+    h('p', { class: 'muted small', style: 'margin:0' }, t('問一句，AI 幫你從 wiki 和官方公告找答案。')),
+    h('button', { class: 'btn block', type: 'button', onclick: () => { if (GAMES[d.game]) { state.game = d.game; save('hc-game', d.game); } location.hash = '#/ask'; } }, t('我也要問問題'))));
+  out.append(h('div', { class: 'cols' }, main, aside));
 }
 
 // ---------- 論壇 ----------
@@ -501,24 +657,31 @@ function postCard(p) {
       h('span', { class: p.category === 'bug' ? 'tag bug' : 'tag' }, t(CATEGORIES[p.category] || p.category)),
       p.category === 'bug' && p.bug_status ? h('span', { class: `status ${p.bug_status}` }, t(BUG_STATUS[p.bug_status])) : null,
       p.best_reply_id ? h('span', { class: 'status fixed' }, t('✓ 已解決')) : null,
-      p.kb_status === 'added' ? h('span', { class: 'status fixed' }, t('已收進 AI')) : null),
+      p.kb_status === 'added' ? h('span', { class: 'status fixed' }, t('已收進 AI')) : null,
+      p.image_id ? h('span', { class: 'muted small', title: t('有附圖') }, '🖼') : null),
     h('div', { class: 't', style: 'margin-top:6px' }, p.title),
     p.preview && !p.bounty ? h('div', { class: 'p' }, p.preview) : null,
-    h('div', { class: 'meta' }, h('span', null, p.username), h('span', null, timeAgo(p.created_at)),
+    h('div', { class: 'meta' }, h('span', { class: 'row', style: 'gap:4px' }, p.username, lvBadge(p.level)), h('span', null, timeAgo(p.created_at)),
       h('span', null, `💬 ${p.reply_count}`), h('span', null, `👍 ${p.like_count}`)));
 }
 
 async function viewForum(out) {
   const g = state.game;
   const cat = state.forumCat || '';
+  const q = state.forumQ || '';
   out.append(h('div', null, h('h1', null, t('{game} 論壇', { game: gname(g) })), h('p', { class: 'sub' }, t('分享攻略、發問、回答懸賞，或回報攻略和 App 的問題。'))));
+  const search = h('input', { id: 'forumQ', type: 'search', value: q, placeholder: t('搜尋文章標題或內容…'), 'aria-label': t('搜尋文章'), maxlength: '50' });
+  const searchForm = h('form', { class: 'searchbar', role: 'search', onsubmit: (e) => { e.preventDefault(); state.forumQ = search.value.trim(); route(); } },
+    svgIcon('M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4'), search,
+    q ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => { state.forumQ = ''; route(); } }, t('清除')) : null,
+    h('button', { class: 'btn small', type: 'submit' }, t('搜尋')));
   const chips = h('div', { class: 'chips' },
     [['', t('全部')], ['bounty', t('🙋 懸賞')], ...Object.entries(CATEGORIES)].map(([k, v]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(k === cat), onclick: () => { state.forumCat = k; route(); } }, t(v))));
-  out.append(chips);
-  const qs = `/api/posts?game=${g}${cat === 'bounty' ? '&bounty=1' : cat ? '&category=' + cat : ''}`;
+  const qs = `/api/posts?game=${g}${cat === 'bounty' ? '&bounty=1' : cat ? '&category=' + cat : ''}${q ? '&q=' + encodeURIComponent(q) : ''}`;
   const list = h('div', { class: 'stack' });
   const d = await api(qs);
-  if (!d.items.length) list.append(h('div', { class: 'empty' }, cat === 'bounty' ? t('目前沒有懸賞提問。AI 答不出來的問題會出現在這裡。') : cat ? t('「{cat}」還沒有文章。', { cat: t(CATEGORIES[cat]) }) : t('還沒有人發文，來當第一個吧！')));
+  if (q) list.append(h('p', { class: 'muted small', style: 'margin:0' }, t('「{q}」的搜尋結果：{n} 篇', { q, n: d.items.length + (d.more ? '+' : '') })));
+  if (!d.items.length) list.append(h('div', { class: 'empty' }, q ? t('找不到符合的文章，換個關鍵字試試，或直接發文問大家。') : cat === 'bounty' ? t('目前沒有懸賞提問。AI 答不出來的問題會出現在這裡。') : cat ? t('「{cat}」還沒有文章。', { cat: t(CATEGORIES[cat]) }) : t('還沒有人發文，來當第一個吧！')));
   else list.append(...d.items.map(postCard));
   if (d.more) {
     let last = d.items[d.items.length - 1].id;
@@ -532,7 +695,40 @@ async function viewForum(out) {
     });
     list.append(more);
   }
-  out.append(list, h('a', { class: 'btn fab', href: '#/new' }, t('＋ 發文')));
+  const main = h('div', { class: 'main' }, searchForm, chips, list);
+  const aside = h('div', { class: 'aside' },
+    h('a', { class: 'btn block only-wide', href: '#/new' }, t('＋ 發文')),
+    rankCard());
+  out.append(h('div', { class: 'cols' }, main, aside), h('a', { class: 'btn fab', href: '#/new' }, t('＋ 發文')));
+}
+
+// 選一張圖（發文、回覆用）：縮小後先放在畫面上，送出時才上傳
+function imagePicker() {
+  let data = null;
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  const thumb = h('span', { class: 'attach' });
+  const pick = h('button', { class: 'btn small secondary', type: 'button', onclick: () => file.click() }, '📷 ' + t('附上截圖'));
+  const draw = () => {
+    thumb.replaceChildren(...(data ? [h('img', { src: data, alt: t('附上的截圖') }),
+      h('button', { class: 'btn small ghost', type: 'button', onclick: () => { data = null; draw(); } }, t('移除'))] : []));
+    pick.hidden = !!data;
+  };
+  file.addEventListener('change', async () => {
+    const f = file.files && file.files[0]; file.value = '';
+    if (!f) return;
+    try { data = await shrinkImage(f, 1280, 0.8); draw(); } catch (e) { toast(e.message); }
+  });
+  return {
+    el: h('div', { class: 'attach' }, pick, thumb, file),
+    async upload() { return data ? (await api('/api/images', { method: 'POST', body: { image: data } })).id : undefined; },
+    clear() { data = null; draw(); },
+  };
+}
+
+function postImage(id) {
+  if (!id) return null;
+  const src = `/api/images/${Number(id)}`;
+  return h('a', { class: 'postimg', href: src, target: '_blank', rel: 'noopener' }, h('img', { src, alt: t('附上的截圖'), loading: 'lazy' }));
 }
 
 // 懸賞提問的固定說明是伺服器用繁體寫的，換成目前的語言
@@ -548,7 +744,7 @@ function flagButton(type, id) {
   const wrap = h('span', { class: 'row', style: 'gap:6px' });
   const btn = h('button', { class: 'btn small ghost', type: 'button' }, t('檢舉'));
   btn.addEventListener('click', () => {
-    if (!state.user) { toast('登入後才能檢舉'); return; }
+    if (!state.user) { toast(t('登入後才能檢舉')); return; }
     const sel = h('select', { 'aria-label': t('檢舉原因'), class: 'mini-select' }, [t('廣告或洗版'), t('不雅或攻擊言論'), t('錯誤或誤導的攻略'), t('其他')].map((r) => h('option', { value: t(r) }, t(r))));
     const ok = h('button', { class: 'btn small danger', type: 'button' }, t('送出'));
     ok.addEventListener('click', async () => {
@@ -568,9 +764,10 @@ async function viewPost(out, id) {
   if (p.game !== state.game) { state.game = p.game; save('hc-game', p.game); $('#gameName').textContent = gameShort(p.game); }
   const canPick = (p.mine || d.canModerate) && p.kb_status !== 'added';
   out.append(h('a', { href: '#/forum', class: 'small' }, t('‹ 回論壇')));
+  out.classList.add('narrow');
   const likeBtn = h('button', { class: p.liked ? 'btn small accent' : 'btn small secondary', type: 'button' }, `👍 ${p.like_count}`);
   likeBtn.addEventListener('click', async () => {
-    if (!state.user) { toast('登入後才能按讚'); return; }
+    if (!state.user) { toast(t('登入後才能按讚')); return; }
     likeBtn.disabled = true;
     try {
       const r = await api(`/api/posts/${p.id}/like`, { method: 'POST', body: {} });
@@ -586,15 +783,15 @@ async function viewPost(out, id) {
       p.category === 'bug' ? h('span', { class: `status ${p.bug_status}`, id: 'bugStatus' }, t(BUG_STATUS[p.bug_status])) : null,
       p.kb_status === 'added' ? h('span', { class: 'status fixed' }, t('已收進 AI 資料庫')) : null),
     h('h2', null, p.bounty && p.ref_question ? p.ref_question : p.title),
-    h('div', { class: 'meta', style: 'margin-top:0' }, h('span', null, p.username), h('span', null, timeAgo(p.created_at))),
-    h('div', { class: 'body' }, p.bounty ? bountyBody(p.body) : p.body));
+    h('div', { class: 'meta', style: 'margin-top:0' }, h('span', { class: 'row', style: 'gap:4px' }, p.username, lvBadge(p.level)), h('span', null, timeAgo(p.created_at))),
+    h('div', { class: 'body' }, p.bounty ? bountyBody(p.body) : p.body), postImage(p.image_id));
   if (p.ref_question && !p.bounty) {
     head.append(h('div', { class: 'note' }, h('b', null, t('回報的 AI 回答')), h('br'), t('問題：{q}', { q: p.ref_question }), h('br'), p.ref_answer || ''));
   }
   const actions = h('div', { class: 'acts' }, likeBtn);
   if (p.mine || d.canModerate) {
     actions.append(h('button', { class: 'btn small danger', type: 'button', onclick: () => confirmDelete(actions, async () => {
-      await api(`/api/posts/${p.id}`, { method: 'DELETE' }); toast('文章已刪除'); location.hash = '#/forum';
+      await api(`/api/posts/${p.id}`, { method: 'DELETE' }); toast(t('文章已刪除')); location.hash = '#/forum';
     }) }, t('刪除文章')));
   }
   if (!p.mine) actions.append(flagButton('post', p.id));
@@ -607,7 +804,7 @@ async function viewPost(out, id) {
       try {
         await api(`/api/posts/${p.id}/status`, { method: 'POST', body: { status: sel.value } });
         const b = $('#bugStatus'); if (b) { b.textContent = t(BUG_STATUS[sel.value]); b.className = `status ${sel.value}`; }
-        toast('狀態已更新，已通知回報的人');
+        toast(t('狀態已更新，已通知回報的人'));
       } catch (e) { toast(e.message); }
     });
     head.append(h('label', { class: 'field' }, h('span', null, t('管理員：更新處理狀態')), sel));
@@ -616,7 +813,7 @@ async function viewPost(out, id) {
     const kbBtn = h('button', { class: 'btn accent', type: 'button' }, t('把最佳解答收進 AI 資料庫'));
     kbBtn.addEventListener('click', async () => {
       kbBtn.disabled = true;
-      try { await api(`/api/posts/${p.id}/kb`, { method: 'POST', body: {} }); toast('已收進 AI 資料庫'); route(); }
+      try { await api(`/api/posts/${p.id}/kb`, { method: 'POST', body: {} }); toast(t('已收進 AI 資料庫')); route(); }
       catch (e) { toast(e.message); kbBtn.disabled = false; }
     });
     head.append(h('div', { class: 'note ok' }, t('管理員：確認最佳解答正確後，收進資料庫，之後 AI 就能用它回答。')), kbBtn);
@@ -632,20 +829,20 @@ async function viewPost(out, id) {
     if (canPick && !isBest && !r.mine) {
       tools.append(h('button', { class: 'btn small accent', type: 'button', onclick: async (e) => {
         e.target.disabled = true;
-        try { await api(`/api/posts/${p.id}/best`, { method: 'POST', body: { reply_id: r.id } }); toast('已選為最佳解答'); route(); }
+        try { await api(`/api/posts/${p.id}/best`, { method: 'POST', body: { reply_id: r.id } }); toast(t('已選為最佳解答')); route(); }
         catch (x) { toast(x.message); e.target.disabled = false; }
       } }, t('✓ 選為最佳解答')));
     }
     if (r.mine || d.canModerate) {
       tools.append(h('button', { class: 'btn small secondary', type: 'button', onclick: () => confirmDelete(tools, async () => {
-        await api(`/api/replies/${r.id}`, { method: 'DELETE' }); toast('回覆已刪除'); route();
+        await api(`/api/replies/${r.id}`, { method: 'DELETE' }); toast(t('回覆已刪除')); route();
       }) }, t('刪除')));
     }
     if (!r.mine) tools.append(flagButton('reply', r.id));
     replies.append(h('div', { class: isBest ? 'reply best' : 'reply' },
       isBest ? h('div', { class: 'bestlabel' }, t('✓ 最佳解答')) : null,
-      h('div', { class: 'meta', style: 'margin:0' }, h('b', null, r.username), h('span', null, timeAgo(r.created_at))),
-      h('div', { class: 'body' }, r.body), tools));
+      h('div', { class: 'meta', style: 'margin:0' }, h('b', null, r.username), lvBadge(r.level), h('span', null, timeAgo(r.created_at))),
+      h('div', { class: 'body' }, r.body), postImage(r.image_id), tools));
   }
   out.append(h('h2', null, t(p.bounty ? t('回答（{n}）') : t('回覆（{n}）'), { n: d.replies.length })), replies);
 
@@ -653,11 +850,14 @@ async function viewPost(out, id) {
     const ta = h('textarea', { id: 'replyBody', maxlength: '1500', placeholder: p.bounty ? t('寫下你的答案，越清楚越好…') : t('寫下你的回覆…'), style: 'min-height:80px' });
     const err = h('p', { class: 'err' });
     const sendBtn = h('button', { class: 'btn', type: 'submit' }, p.bounty ? t('送出答案') : t('送出回覆'));
+    const pic = imagePicker();
     out.append(h('form', { class: 'stack', onsubmit: async (e) => {
       e.preventDefault(); err.textContent = ''; sendBtn.disabled = true;
-      try { await api(`/api/posts/${p.id}/replies`, { method: 'POST', body: { body: ta.value } }); toast('已送出'); route(); }
-      catch (x) { err.textContent = x.message; sendBtn.disabled = false; }
-    } }, h('label', { class: 'field' }, h('span', null, p.bounty ? t('我知道答案') : t('回覆')), ta), err, sendBtn));
+      try {
+        const image_id = await pic.upload();
+        await api(`/api/posts/${p.id}/replies`, { method: 'POST', body: { body: ta.value, image_id } }); toast(t('已送出')); route();
+      } catch (x) { err.textContent = x.message; sendBtn.disabled = false; }
+    } }, h('label', { class: 'field' }, h('span', null, p.bounty ? t('我知道答案') : t('回覆')), ta), pic.el, err, h('div', null, sendBtn)));
   } else {
     out.append(needLogin(t('登入後就能回覆和按讚。')));
   }
@@ -685,6 +885,8 @@ async function viewNewPost(out) {
   const body = h('textarea', { id: 'postBody', maxlength: '3000', placeholder: bug ? t('哪裡不對？正確的應該是什麼？') : t('分享你的攻略或問題…') });
   const err = h('p', { class: 'err' });
   const submit = h('button', { class: 'btn block', type: 'submit' }, t('發表'));
+  const pic = imagePicker();
+  out.classList.add('narrow');
   const sync = () => { typeField.hidden = catSel.value !== 'bug'; };
   catSel.addEventListener('change', sync); sync();
   out.append(h('h1', null, bug ? t('回報 AI 回答的錯誤') : t('在 {game} 論壇發文', { game: gname(g) })));
@@ -697,13 +899,14 @@ async function viewNewPost(out) {
       if (bug) { payload.ref_question = bug.question; payload.ref_answer = bug.answer.slice(0, 3000); }
     }
     try {
+      payload.image_id = await pic.upload();
       const r = await api('/api/posts', { method: 'POST', body: payload });
-      state.pendingBug = null; toast('已發表'); location.hash = `#/post/${r.id}`;
+      state.pendingBug = null; toast(t('已發表')); location.hash = `#/post/${r.id}`;
     } catch (x) { err.textContent = x.message; submit.disabled = false; }
   } },
   h('label', { class: 'field' }, h('span', null, t('分類')), catSel), typeField,
   h('label', { class: 'field' }, h('span', null, t('標題')), title),
-  h('label', { class: 'field' }, h('span', null, t('內容')), body), err, submit,
+  h('label', { class: 'field' }, h('span', null, t('內容')), body), pic.el, err, submit,
   h('a', { href: '#/forum', class: 'btn secondary block', onclick: () => { state.pendingBug = null; } }, t('取消'))));
 }
 
@@ -715,9 +918,10 @@ async function viewRoute(out) {
   const goal = g === 'mc' ? t('從出生到拿鞘翅') : t('從出生到挺過第一年');
   const barFill = h('span', { style: `width:${Math.round(done.size / d.stages.length * 100)}%` });
   const count = h('span', null, `${done.size} / ${d.stages.length}`);
-  out.append(h('div', null, h('h1', null, t('通關路線')), h('p', { class: 'sub' }, gname(g) + t('：') + goal)),
-    h('div', { class: 'card prog' }, h('div', { class: 'spread' }, h('b', null, t('完成進度')), count), h('div', { class: 'bar' }, barFill)));
-  if (!state.user) out.append(h('p', { class: 'muted small', style: 'margin:0' }, t('登入後可以把完成的階段存起來。')));
+  out.append(h('div', null, h('h1', null, t('通關路線')), h('p', { class: 'sub' }, gname(g) + t('：') + goal)));
+  const progCard = h('div', { class: 'card prog' }, h('div', { class: 'spread' }, h('b', null, t('完成進度')), count), h('div', { class: 'bar' }, barFill),
+    state.user ? h('p', { class: 'muted small', style: 'margin:10px 0 0' }, t('AI 回答時會參考你的進度，提醒你下一步還缺什麼。'))
+      : h('p', { class: 'muted small', style: 'margin:10px 0 0' }, t('登入後可以把完成的階段存起來。')));
   const list = h('div');
   d.stages.forEach((s, i) => {
     const isDone = done.has(s.id);
@@ -729,7 +933,7 @@ async function viewRoute(out) {
         h('div', { class: 'acts', style: 'margin-top:10px' },
           h('button', { class: 'btn small accent', type: 'button', onclick: () => goAsk(s.q) }, t('問 AI：') + s.q), mark)));
     mark.addEventListener('click', async () => {
-      if (!state.user) { toast('登入後才能記錄進度'); return; }
+      if (!state.user) { toast(t('登入後才能記錄進度')); return; }
       const now = !done.has(s.id);
       mark.disabled = true;
       try {
@@ -739,13 +943,13 @@ async function viewRoute(out) {
         mark.textContent = now ? t('✓ 已完成') : t('標記完成'); mark.setAttribute('aria-pressed', String(now));
         barFill.style.width = Math.round(done.size / d.stages.length * 100) + '%';
         count.textContent = `${done.size} / ${d.stages.length}`;
-        if (done.size === d.stages.length) toast('全部完成！');
+        if (done.size === d.stages.length) toast(t('全部完成！'));
       } catch (e) { toast(e.message); }
       mark.disabled = false;
     });
     list.append(row);
   });
-  out.append(list);
+  out.append(h('div', { class: 'cols aside-first' }, h('div', { class: 'main' }, list), h('div', { class: 'aside' }, progCard)));
 }
 
 // ---------- 我的 ----------
@@ -756,16 +960,16 @@ async function viewMe(out) {
     h('div', null, h('h1', null, u.username), h('p', { class: 'sub' }, u.role === 'admin' ? t('管理員') : t('一般會員'))),
     h('button', { class: 'btn secondary small', type: 'button', onclick: async () => {
       await api('/api/logout', { method: 'POST', body: {} }).catch(() => {});
-      state.user = null; state.chats = { mc: [], dst: [] }; setBell(0); toast('已登出'); route();
+      state.user = null; state.chats = { mc: [], dst: [] }; setBell(0); toast(t('已登出')); route();
     } }, t('登出'))));
   if (u.role === 'admin') out.append(h('a', { class: 'btn accent block', href: '#/admin' }, t('管理後台')));
-  out.append(h('button', { class: 'btn secondary block', type: 'button', onclick: () => $('#langBtn').click() }, '🌐 ' + t('語言') + t('：') + LANGS[lang]));
-
   const favs = h('div', { class: 'stack' }, h('p', { class: 'muted small' }, t('載入中…')));
-  out.append(h('h2', null, t('我的收藏')), favs);
   const mine = h('div', { class: 'stack' }, h('p', { class: 'muted small' }, t('載入中…')));
-  out.append(h('h2', null, t('我在 {game} 的文章', { game: gname(state.game) })), mine);
-  out.append(footer());
+  const main = h('div', { class: 'main' }, h('h2', null, t('我的收藏')), favs, h('h2', null, t('我在 {game} 的文章', { game: gname(state.game) })), mine);
+  const aside = h('div', { class: 'aside' }, levelCard(), h('div', { class: 'row' },
+    h('a', { class: 'btn secondary', href: '#/rank' }, '🏆 ' + t('排行榜')),
+    h('button', { class: 'btn secondary', type: 'button', onclick: () => $('#langBtn').click() }, '🌐 ' + t('語言') + t('：') + LANGS[lang])));
+  out.append(h('div', { class: 'cols aside-first' }, main, aside), footer());
 
   api('/api/favorites').then((d) => {
     if (!d.items.length) { favs.replaceChildren(h('div', { class: 'empty' }, t('還沒有收藏。在 AI 回答下面按「☆ 收藏」就會出現在這裡。'))); return; }
@@ -778,7 +982,7 @@ async function viewMe(out) {
           const url = safeUrl(s.url); return url ? h('a', { href: url, target: '_blank', rel: 'noopener', style: 'margin-right:10px' }, '📄 ' + s.page) : null;
         })) : null);
       rm.addEventListener('click', async () => {
-        try { await api(`/api/favorites/${f.id}`, { method: 'DELETE' }); card.remove(); toast('已移除'); } catch (e) { toast(e.message); }
+        try { await api(`/api/favorites/${f.id}`, { method: 'DELETE' }); card.remove(); toast(t('已移除')); } catch (e) { toast(e.message); }
       });
       return card;
     }));
