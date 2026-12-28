@@ -258,9 +258,9 @@ function fallbackAnswer(chunks, reason, plan, lang) {
 async function progressText(env, user, game) {
   const r = await env.DB.prepare(`SELECT stage FROM progress WHERE user_id=? AND game=?`).bind(user.id, game).all();
   const done = new Set(r.results.map((x) => x.stage));
-  if (!done.size) return '';
   const st = STAGES[game];
   const doneNames = st.filter((s) => done.has(s.id)).map((s) => s.t);
+  if (!doneNames.length) return '';
   const next = st.find((s) => !done.has(s.id));
   return `已完成：${doneNames.join('、')}；${next ? `下一階段：${next.t}（${next.g}，需要 ${next.need.join('、')}）` : '已經全部完成'}`;
 }

@@ -5,7 +5,7 @@ import { ask, askStream, aiCheck, getSharedAnswer, quotaLeft, shareAnswer } from
 import { importStep, kbStatus, searchKb, glossaryHits } from './kb.js';
 import * as forum from './forum.js';
 import { STAGES } from './routes.js';
-import { langOf, normLang, tr } from './i18n.js';
+import { langOf, normLang, script, tr } from './i18n.js';
 
 async function handleApi(request, env, ctx) {
   const url = new URL(request.url);
@@ -93,20 +93,34 @@ async function handleApi(request, env, ctx) {
   // --- 通關進度 ---
   if (path === '/api/progress' && method === 'GET') {
     const game = oneOf(url.searchParams.get('game') || 'mc', GAMES, '遊戲');
-    let done = [];
+    let done = [], steps = [];
     if (user) {
       const r = await env.DB.prepare(`SELECT stage FROM progress WHERE user_id=? AND game=?`).bind(user.id, game).all();
-      done = r.results.map((x) => x.stage);
+      // 完成的階段記成「night」，階段裡打勾的步驟記成「night#0」
+      done = r.results.map((x) => x.stage).filter((x) => !x.includes('#'));
+      steps = r.results.map((x) => x.stage).filter((x) => x.includes('#'));
     }
     // 階段名稱依語言翻譯
-    const stages = STAGES[game].map((s) => ({ id: s.id, t: tr(lang, s.t), g: tr(lang, s.g), need: s.need.map((x) => tr(lang, x)), q: tr(lang, s.q) }));
-    return json({ stages, done });
+    const stages = STAGES[game].map((s) => ({ id: s.id, t: tr(lang, s.t), g: tr(lang, s.g), need: s.need.map((x) => tr(lang, x)), q: tr(lang, s.q),
+      steps: s.steps.map(([text, min]) => ({ t: tr(lang, text), m: min })), tips: s.tips.map((x) => tr(lang, x)), make: s.make,
+      src: s.src.map(([en, enUrl, zh, zhUrl]) => (zh && (lang !== 'en' || !en) ? { t: script(lang, zh.replace(/^Tutorial:/, '')), url: zhUrl } : { t: en.replace(/^Tutorial:/, ''), url: enUrl })) }));
+    return json({ stages, done, steps });
   }
   if (path === '/api/progress' && method === 'POST') {
     requireUser(user);
     const game = oneOf(body.game, GAMES, '遊戲');
     const stage = String(body.stage || '');
-    if (!STAGES[game].some((s) => s.id === stage)) throw new HttpError(400, '階段不正確');
+    const found = STAGES[game].find((s) => s.id === stage);
+    if (!found) throw new HttpError(400, '階段不正確');
+    if (body.step !== undefined) {
+      if (!Number.isInteger(body.step) || !found.steps[body.step]) throw new HttpError(400, '步驟不正確');
+      const key = `${stage}#${body.step}`;
+      if (body.done) await env.DB.prepare(`INSERT OR IGNORE INTO progress(user_id,game,stage) VALUES(?,?,?)`).bind(user.id, game, key).run();
+      else await env.DB.prepare(`DELETE FROM progress WHERE user_id=? AND game=? AND stage=?`).bind(user.id, game, key).run();
+      return json({ ok: true });
+    }
+    // 取消完成時，這個階段打勾的步驟也一起清掉，重新開始
+    if (!body.done) await env.DB.prepare(`DELETE FROM progress WHERE user_id=? AND game=? AND stage LIKE ?`).bind(user.id, game, stage + '#%').run();
     if (body.done) await env.DB.prepare(`INSERT OR IGNORE INTO progress(user_id,game,stage) VALUES(?,?,?)`).bind(user.id, game, stage).run();
     else await env.DB.prepare(`DELETE FROM progress WHERE user_id=? AND game=? AND stage=?`).bind(user.id, game, stage).run();
     return json({ ok: true });

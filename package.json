@@ -6,7 +6,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "sync-wiki": "node scripts/sync-wiki.mjs",
-    "test": "node tests/clean.test.mjs && node scripts/i18n.mjs --check"
+    "test": "node tests/clean.test.mjs && node tests/recipes.test.mjs && node scripts/i18n.mjs --check"
   },
   "devDependencies": {
     "linkedom": "^0.18.15",

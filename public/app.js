@@ -2,6 +2,7 @@
 // 介面文字都寫成繁體中文，用 t() 換成使用者選的語言（翻譯在 /i18n/）。
 import EN from './i18n/en.js';
 import HANS from './i18n/zh-Hans.js';
+import { RECIPES, countMaterials } from './recipes.js';
 
 const GAMES = { mc: 'Minecraft', dst: '饑荒聯機版' };
 const CATEGORIES = { guide: '攻略分享', help: '求助', chat: '心得閒聊', bug: 'Bug 回報' };
@@ -161,6 +162,11 @@ function applyStatic() {
   });
   $('#langShort').textContent = LANG_SHORT[lang];
 }
+// 上方的遊戲名稱和整個介面的風格（草方塊／饑荒手繪）跟著目前的遊戲走
+function syncGame() {
+  document.documentElement.dataset.game = state.game;
+  $('#gameName').textContent = gameShort(state.game);
+}
 const gameShort = (g) => (lang === 'en' && g === 'dst' ? "Don't Starve" : gname(g));
 
 // ---------- 語言切換 ----------
@@ -186,7 +192,7 @@ $('#langSheet').addEventListener('click', (e) => {
 function setGame(g) {
   if (!GAMES[g]) return;
   state.game = g; save('hc-game', g);
-  $('#gameName').textContent = gameShort(g);
+  syncGame();
   $('#sheet').hidden = true;
   route();
 }
@@ -210,6 +216,8 @@ const routes = [
   [/^\/post\/(\d+)$/, viewPost, 'forum'],
   [/^\/new$/, viewNewPost, 'forum'],
   [/^\/route$/, viewRoute, 'route'],
+  [/^\/plan$/, viewPlan, 'route'],
+  [/^\/calc$/, viewCalc, 'route'],
   [/^\/me$/, viewMe, 'me'],
   [/^\/admin$/, viewAdmin, 'me'],
   [/^\/notices$/, viewNotices, 'me'],
@@ -227,7 +235,7 @@ async function route() {
   document.querySelectorAll('.tab').forEach((t) => {
     if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   });
-  $('#gameName').textContent = gameShort(state.game);
+  syncGame();
   if (!state.userLoaded) await refreshUser();
   else if (state.user) api('/api/me').then((r) => { setBell(r.unread || 0); state.quota = r.quota; }).catch(() => {});
   else setBell(0);
@@ -252,13 +260,15 @@ async function viewHome(out) {
   const form = h('form', { class: 'askbox', onsubmit: (e) => { e.preventDefault(); goAsk(input.value); } },
     input, h('button', { class: 'iconbtn', type: 'submit', 'aria-label': t('送出問題') }, svgIcon(SEND)));
   out.append(h('section', { class: 'hero' },
-    h('span', { class: 'eyebrow' }, '🌲 ' + t('{game} 攻略', { game: gname(g) })),
+    h('span', { class: 'eyebrow' }, (g === 'dst' ? '🔥 ' : '🌲 ') + t('{game} 攻略', { game: gname(g) })),
     h('div', null,
       h('h1', null, state.user ? t('{name}，今天卡在哪裡？', { name: state.user.username }) : t('今天卡在哪裡？')),
       h('p', { class: 'sub' }, t('問一句，AI 幫你從 wiki 和官方公告找答案。'))),
     form,
     h('div', null, h('p', { class: 'label' }, t('熱門提問')),
       h('div', { class: 'chips' }, HOT[g].map((q, i) => h('button', { class: 'chip', type: 'button', onclick: () => goAsk(t(q)) }, h('span', { class: 'n' }, i + 1), t(q)))))));
+
+  out.append(toolCards());
 
   const latest = h('div', { class: 'grid-posts' }, h('p', { class: 'muted small' }, t('載入中…')));
   const main = h('div', { class: 'main' },
@@ -761,7 +771,7 @@ function flagButton(type, id) {
 async function viewPost(out, id) {
   const d = await api(`/api/posts/${id}`);
   const p = d.post;
-  if (p.game !== state.game) { state.game = p.game; save('hc-game', p.game); $('#gameName').textContent = gameShort(p.game); }
+  if (p.game !== state.game) { state.game = p.game; save('hc-game', p.game); syncGame(); }
   const canPick = (p.mine || d.canModerate) && p.kb_status !== 'added';
   out.append(h('a', { href: '#/forum', class: 'small' }, t('‹ 回論壇')));
   out.classList.add('narrow');
@@ -911,45 +921,242 @@ async function viewNewPost(out) {
 }
 
 // ---------- 路線 ----------
+function toolCards() {
+  const card = (href, icon, title, text) => h('a', { class: 'tool', href }, h('span', { class: 'ticon', 'aria-hidden': 'true' }, icon),
+    h('span', null, h('b', null, title), h('small', null, text)));
+  return h('div', { class: 'tools' },
+    card('#/plan', '⏱️', t('今天玩什麼'), t('選你有多少時間，幫你排好要做什麼。')),
+    card('#/calc', '🧮', t('材料計算機'), t('選要做的東西，算出總共要收集多少材料。')));
+}
+
+// 讀進度，並提供打勾的方法。階段裡的步驟全部打勾，這個階段就算完成。
+async function loadProgress(g) {
+  const d = await api(`/api/progress?game=${g}`);
+  const done = new Set(d.done), steps = new Set(d.steps);
+  const post = (body) => api('/api/progress', { method: 'POST', body: { game: g, ...body } });
+  return {
+    stages: d.stages, done,
+    stepDone: (s, i) => done.has(s.id) || steps.has(`${s.id}#${i}`),
+    async setStage(s, on) {
+      await post({ stage: s.id, done: on });
+      if (on) { done.add(s.id); return; }
+      done.delete(s.id);
+      s.steps.forEach((_, i) => steps.delete(`${s.id}#${i}`));
+    },
+    async setStep(s, i, on) {
+      if (on) {
+        await post({ stage: s.id, step: i, done: true });
+        steps.add(`${s.id}#${i}`);
+        if (s.steps.every((_, k) => steps.has(`${s.id}#${k}`))) { await this.setStage(s, true); toast(t('階段完成：{x}', { x: s.t })); }
+        return;
+      }
+      // 階段已經完成時取消其中一步：階段變回沒完成，其他步驟保持打勾
+      if (done.has(s.id)) {
+        await this.setStage(s, false);
+        for (let k = 0; k < s.steps.length; k++) if (k !== i) { await post({ stage: s.id, step: k, done: true }); steps.add(`${s.id}#${k}`); }
+        return;
+      }
+      await post({ stage: s.id, step: i, done: false });
+      steps.delete(`${s.id}#${i}`);
+    },
+  };
+}
+
+// 一個可以打勾的步驟。over：這一步會超過選的時間
+function stepRow(p, s, i, onChange, over) {
+  const box = h('input', { type: 'checkbox' });
+  box.checked = p.stepDone(s, i);
+  box.addEventListener('change', async () => {
+    if (!state.user) { box.checked = !box.checked; toast(t('登入後才能記錄進度')); return; }
+    box.disabled = true;
+    try { await p.setStep(s, i, box.checked); } catch (e) { box.checked = !box.checked; toast(e.message); }
+    box.disabled = false;
+    onChange();
+  });
+  return h('li', null, h('label', { class: 'step' }, box, h('span', { class: 'stext' }, s.steps[i].t,
+    h('span', { class: 'smin' }, t('約 {m} 分鐘', { m: s.steps[i].m })),
+    over ? h('span', { class: 'sover' }, t('這一步會超過你選的時間，可以先做一部分，下次再接著玩。')) : null)));
+}
+
+const sumMin = (list) => list.reduce((a, x) => a + x.m, 0);
+
 async function viewRoute(out) {
   const g = state.game;
-  const d = await api(`/api/progress?game=${g}`);
-  const done = new Set(d.done);
+  const p = await loadProgress(g);
+  const total = p.stages.length;
   const goal = g === 'mc' ? t('從出生到拿鞘翅') : t('從出生到挺過第一年');
-  const barFill = h('span', { style: `width:${Math.round(done.size / d.stages.length * 100)}%` });
-  const count = h('span', null, `${done.size} / ${d.stages.length}`);
-  out.append(h('div', null, h('h1', null, t('通關路線')), h('p', { class: 'sub' }, gname(g) + t('：') + goal)));
+  const barFill = h('span'), count = h('span');
+  out.append(h('div', null, h('h1', null, t('通關路線')), h('p', { class: 'sub' }, gname(g) + t('：') + goal)), toolCards());
   const progCard = h('div', { class: 'card prog' }, h('div', { class: 'spread' }, h('b', null, t('完成進度')), count), h('div', { class: 'bar' }, barFill),
     state.user ? h('p', { class: 'muted small', style: 'margin:10px 0 0' }, t('AI 回答時會參考你的進度，提醒你下一步還缺什麼。'))
-      : h('p', { class: 'muted small', style: 'margin:10px 0 0' }, t('登入後可以把完成的階段存起來。')));
+      : h('p', { class: 'muted small', style: 'margin:10px 0 0' }, t('登入後可以把完成的階段存起來。')),
+    h('p', { class: 'muted small', style: 'margin:6px 0 0' }, t('時間是大概的估計，實際會依你的熟練度和運氣不同。')));
   const list = h('div');
-  d.stages.forEach((s, i) => {
-    const isDone = done.has(s.id);
-    const mark = h('button', { class: 'btn small secondary', type: 'button', 'aria-pressed': String(isDone) }, isDone ? t('✓ 已完成') : t('標記完成'));
-    const row = h('div', { class: isDone ? 'stage done' : 'stage' },
+  const draws = [];
+  const refresh = () => {
+    barFill.style.width = Math.round(p.done.size / total * 100) + '%';
+    count.textContent = `${p.done.size} / ${total}`;
+    draws.forEach((f) => f());
+  };
+  const next = p.stages.find((s) => !p.done.has(s.id));
+  p.stages.forEach((s, i) => {
+    const mark = h('button', { class: 'btn small secondary', type: 'button' });
+    const stepCount = h('span', { class: 'pill green' });
+    const steps = h('ol', { class: 'steps' });
+    const detail = h('details', { class: 'detail', open: s === next },
+      h('summary', null, h('span', null, t('詳細做法（{n} 步，約 {m} 分鐘）', { n: s.steps.length, m: sumMin(s.steps) })), stepCount),
+      h('div', { class: 'dbody' }, steps,
+        h('div', { class: 'note' }, h('b', null, t('注意')), h('ul', { class: 'tips', style: 'margin-top:6px' }, s.tips.map((x) => h('li', null, x)))),
+        h('div', null, h('p', { class: 'label', style: 'margin-bottom:6px' }, t('這階段要做的東西')),
+          h('ul', { class: 'makes' }, s.make.map(([id, n]) => h('li', null, h('b', null, itemName(g, id) + (n > 1 ? ` ×${n}` : '')), h('span', { class: 'muted' }, recipeText(g, id))))),
+          h('button', { class: 'btn small wood', type: 'button', style: 'margin-top:8px', onclick: () => { saveCalc(g, s.make); location.hash = '#/calc'; } }, '🧮 ' + t('算出總共要多少材料'))),
+        h('p', { class: 'small muted srcline' }, t('資料來源：'), s.src.map((x, k) => [k ? t('、') : '', h('a', { href: safeUrl(x.url), target: '_blank', rel: 'noopener' }, x.t)]).flat())));
+    const row = h('div', null,
       h('div', { class: 'rail' }, h('span', { class: 'num' }, i + 1), h('span', { class: 'ln' })),
       h('div', { class: 'sbody' }, h('div', { class: 't' }, s.t), h('div', { class: 'muted small' }, s.g),
-        h('div', { class: 'need' }, s.need.map((n) => h('span', null, n))),
+        h('div', { class: 'need' }, s.need.map((n) => h('span', null, n))), detail,
         h('div', { class: 'acts', style: 'margin-top:10px' },
           h('button', { class: 'btn small accent', type: 'button', onclick: () => goAsk(s.q) }, t('問 AI：') + s.q), mark)));
+    draws.push(() => {
+      const on = p.done.has(s.id);
+      row.className = on ? 'stage done' : 'stage';
+      mark.textContent = on ? t('✓ 已完成') : t('標記完成'); mark.setAttribute('aria-pressed', String(on));
+      const n = s.steps.filter((_, k) => p.stepDone(s, k)).length;
+      stepCount.textContent = t('已做 {n} 步', { n }); stepCount.hidden = !n;
+      steps.replaceChildren(...s.steps.map((_, k) => stepRow(p, s, k, refresh)));
+    });
     mark.addEventListener('click', async () => {
       if (!state.user) { toast(t('登入後才能記錄進度')); return; }
-      const now = !done.has(s.id);
       mark.disabled = true;
       try {
-        await api('/api/progress', { method: 'POST', body: { game: g, stage: s.id, done: now } });
-        if (now) done.add(s.id); else done.delete(s.id);
-        row.className = now ? 'stage done' : 'stage';
-        mark.textContent = now ? t('✓ 已完成') : t('標記完成'); mark.setAttribute('aria-pressed', String(now));
-        barFill.style.width = Math.round(done.size / d.stages.length * 100) + '%';
-        count.textContent = `${done.size} / ${d.stages.length}`;
-        if (done.size === d.stages.length) toast(t('全部完成！'));
+        await p.setStage(s, !p.done.has(s.id));
+        if (p.done.size === total) toast(t('全部完成！'));
       } catch (e) { toast(e.message); }
       mark.disabled = false;
+      refresh();
     });
     list.append(row);
   });
+  refresh();
   out.append(h('div', { class: 'cols aside-first' }, h('div', { class: 'main' }, list), h('div', { class: 'aside' }, progCard)));
+}
+
+// ---------- 今天玩什麼 ----------
+const PLAN_TIMES = [15, 30, 60, 120];
+async function viewPlan(out) {
+  const g = state.game;
+  const p = await loadProgress(g);
+  let mins = Number(load('hc-plan', '30'));
+  if (!PLAN_TIMES.includes(mins)) mins = 30;
+  const next = p.stages.findIndex((s) => !p.done.has(s.id));
+  let from = Math.max(0, next);
+  let picked = false; // 自己選過階段後，就算全部完成也照選的排
+  const chips = h('div', { class: 'chips' }), result = h('div', { class: 'stack', style: 'gap:18px' });
+  const sel = h('select', { id: 'planStage', onchange: () => { from = Number(sel.value); picked = true; draw(); } },
+    p.stages.map((s, i) => h('option', { value: i }, `${i + 1}. ${s.t}` + (p.done.has(s.id) ? t('（已完成）') : ''))));
+  sel.value = String(from);
+
+  // 從選的階段開始，把還沒做的步驟照順序放進時間裡，至少會有一步
+  const makePlan = () => {
+    const plan = [];
+    let used = 0;
+    for (let i = from; i < p.stages.length; i++) {
+      const s = p.stages[i];
+      const replay = picked && i === from && p.done.has(s.id);
+      if (p.done.has(s.id) && !replay) continue;
+      for (let k = 0; k < s.steps.length; k++) {
+        if (!replay && p.stepDone(s, k)) continue;
+        const m = s.steps[k].m;
+        if (used && used + m > mins) return { plan, used };
+        if (!plan.length || plan[plan.length - 1].s !== s) plan.push({ s, ks: [] });
+        plan[plan.length - 1].ks.push(k);
+        used += m;
+        if (used >= mins) return { plan, used };
+      }
+    }
+    return { plan, used };
+  };
+  const draw = () => {
+    chips.replaceChildren(...PLAN_TIMES.map((m) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(m === mins), onclick: () => { mins = m; save('hc-plan', String(m)); draw(); } },
+      m < 60 ? t('{m} 分鐘', { m }) : t('{h} 小時', { h: m / 60 }))));
+    const { plan, used } = makePlan();
+    if (!plan.length) { result.replaceChildren(h('div', { class: 'card' }, '🎉 ' + t('這款遊戲的路線全部完成了！想重玩可以在上面選一個階段。'))); return; }
+    // 打勾後先留在畫面上，下次打開或換時間再重排
+    result.replaceChildren(
+      h('h2', null, t('照這個順序玩，大約 {m} 分鐘', { m: used })),
+      ...plan.map(({ s, ks }) => h('div', { class: 'card stack' },
+        h('div', null, h('h3', null, `${p.stages.indexOf(s) + 1}. ${s.t}`), h('p', { class: 'sub' }, s.g)),
+        h('ul', { class: 'steps plain' }, ks.map((k) => stepRow(p, s, k, () => {}, s.steps[k].m > mins))),
+        h('div', null, h('p', { class: 'label', style: 'margin-bottom:0' }, t('玩之前先看要準備什麼')), h('div', { class: 'need' }, s.need.map((n) => h('span', null, n)))),
+        h('div', { class: 'acts' },
+          h('button', { class: 'btn small wood', type: 'button', onclick: () => { saveCalc(g, s.make); location.hash = '#/calc'; } }, '🧮 ' + t('算出總共要多少材料')),
+          h('button', { class: 'btn small accent', type: 'button', onclick: () => goAsk(s.q) }, t('問 AI：') + s.q)))),
+      h('p', { class: 'muted small', style: 'margin:0' }, (state.user ? t('做完一步就打勾，下次會從沒做完的地方接著排。') : t('登入後打勾會存起來，下次會從沒做完的地方接著排。')), ' ', t('時間是大概的估計，實際會依你的熟練度和運氣不同。')),
+      h('a', { href: '#/route', class: 'btn secondary block' }, t('看完整路線')));
+  };
+  draw();
+  out.classList.add('narrow');
+  out.append(h('div', null, h('h1', null, '⏱️ ' + t('今天玩什麼')), h('p', { class: 'sub' }, gname(g) + t('：') + t('選你有多少時間，幫你排好要做什麼。'))),
+    h('div', { class: 'card stack' }, h('div', { class: 'field' }, h('span', null, t('你有多少時間？')), chips),
+      h('label', { class: 'field' }, h('span', null, t('從哪個階段開始？')), sel)),
+    result);
+}
+
+// ---------- 材料計算機 ----------
+const itemName = (g, id) => t(RECIPES[g][id].n);
+const recipeText = (g, id) => Object.entries(RECIPES[g][id].in).map(([k, n]) => `${itemName(g, k)} ×${n}`).join(' + ');
+const calcKey = (g) => 'hc-calc-' + g;
+function saveCalc(g, items) { save(calcKey(g), JSON.stringify(items)); }
+function loadCalc(g) {
+  try {
+    return JSON.parse(load(calcKey(g), '[]')).filter(([id, n]) => Object.hasOwn(RECIPES[g], id) && RECIPES[g][id].in && Number.isInteger(n) && n > 0 && n <= 999);
+  } catch { return []; }
+}
+
+async function viewCalc(out) {
+  const g = state.game;
+  const items = loadCalc(g);
+  const clamp = (n) => Math.min(999, Math.max(1, Math.floor(Number(n)) || 1));
+  const sel = h('select', { id: 'calcItem' }, Object.entries(RECIPES[g]).filter(([, r]) => r.in).map(([id]) => h('option', { value: id }, itemName(g, id))));
+  const qty = h('input', { id: 'calcQty', type: 'number', min: '1', max: '999', value: '1', inputmode: 'numeric' });
+  const chosen = h('div', { class: 'stack' }), result = h('div', { class: 'stack', style: 'gap:18px' });
+  const form = h('form', { class: 'card calcform', onsubmit: (e) => {
+    e.preventDefault();
+    const old = items.find(([id]) => id === sel.value);
+    if (old) old[1] = clamp(old[1] + clamp(qty.value)); else items.push([sel.value, clamp(qty.value)]);
+    qty.value = '1';
+    draw();
+  } },
+  h('label', { class: 'field' }, h('span', null, t('要做什麼？')), sel),
+  h('label', { class: 'field' }, h('span', null, t('數量')), qty),
+  h('button', { class: 'btn', type: 'submit' }, t('加入')));
+
+  const draw = () => {
+    saveCalc(g, items);
+    chosen.replaceChildren(
+      h('div', { class: 'spread' }, h('h2', null, t('要做的東西')), items.length ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => { items.length = 0; draw(); } }, t('全部清除')) : null),
+      ...(items.length ? items.map((it) => {
+        const name = itemName(g, it[0]);
+        const step = (d) => () => { if (it[1] + d < 1) items.splice(items.indexOf(it), 1); else it[1] = clamp(it[1] + d); draw(); };
+        return h('div', { class: 'card pick' },
+          h('div', null, h('b', null, name), h('div', { class: 'muted small' }, recipeText(g, it[0]) + (RECIPES[g][it[0]].out > 1 ? ` → ×${RECIPES[g][it[0]].out}` : ''))),
+          h('div', { class: 'qty' }, h('button', { type: 'button', 'aria-label': t('少一個') + ' ' + name, onclick: step(-1) }, '−'), h('span', null, it[1]), h('button', { type: 'button', 'aria-label': t('多一個') + ' ' + name, onclick: step(1) }, '+')));
+      }) : [h('div', { class: 'empty' }, t('還沒有選東西。從上面選一個，按「加入」。'))]));
+    if (!items.length) { result.replaceChildren(); return; }
+    const c = countMaterials(g, items);
+    result.replaceChildren(
+      h('div', { class: 'card' }, h('h2', null, t('總共要收集')),
+        h('ul', { class: 'mats' }, c.raw.map((r) => h('li', null, h('span', null, h('b', null, itemName(g, r.id)), h('small', null, t(RECIPES[g][r.id].h))), h('span', { class: 'num2' }, '×' + r.qty))))),
+      h('div', { class: 'card' }, h('h3', null, t('中間要先做')),
+        c.crafts.length ? h('ul', { class: 'mats' }, c.crafts.map((r) => h('li', null, h('span', null, h('b', null, itemName(g, r.id)), h('small', null, recipeText(g, r.id))), h('span', { class: 'small muted' }, t('做 {n} 次，得到 {q} 個', { n: r.times, q: r.qty })))))
+          : h('p', { class: 'muted small', style: 'margin:8px 0 0' }, t('直接收集就好，不用先做別的東西。')),
+        c.station ? h('p', { class: 'note', style: 'margin:12px 0 0' }, c.station === 2 ? t('有些東西第一次做時，要站在煉金引擎旁邊。') : t('有些東西第一次做時，要站在科學機器旁邊。')) : null));
+  };
+  draw();
+  const w = { wiki: WIKI[g].name };
+  out.append(h('div', null, h('h1', null, '🧮 ' + t('材料計算機')), h('p', { class: 'sub' }, gname(g) + t('：') + t('選要做的東西，算出總共要收集多少材料。'))),
+    form, h('div', { class: 'cols even' }, h('div', { class: 'main' }, chosen), h('div', { class: 'main' }, result)),
+    h('p', { class: 'muted small', style: 'margin:0' }, g === 'mc' ? t('配方來自 {wiki}。每次合成多出來的材料會先算進後面要用的。', w) : t('配方來自 {wiki}，跟饑荒單機版的數量可能不同。', w)));
 }
 
 // ---------- 我的 ----------

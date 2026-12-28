@@ -166,6 +166,50 @@ await t('通關路線：打勾後進度條增加，重新整理還在', async ()
   await page.getByText('1 / 9').waitFor();
   await shot('08-route');
 });
+await t('路線的詳細步驟：打勾會存起來，全部打勾就算完成', async () => {
+  const open = page.locator('.detail[open]');
+  assert.equal(await open.count(), 1, '只展開還沒做的下一階段');
+  const boxes = open.locator('.step input');
+  const n = await boxes.count();
+  assert.ok(n >= 5);
+  await boxes.nth(0).check();
+  await open.getByText('已做 1 步').waitFor();
+  await page.reload();
+  await page.locator('.detail[open]').getByText('已做 1 步').waitFor();
+  for (let i = 1; i < n; i++) { await boxes.nth(i).check(); await open.getByText(`已做 ${i + 1} 步`).waitFor(); }
+  await page.getByText('2 / 9').waitFor();
+  assert.match(await open.locator('.srcline a').first().getAttribute('href'), /^https:\/\/dontstarve\.wiki\.gg\//);
+  await boxes.nth(0).uncheck();
+  await page.getByText('1 / 9').waitFor();
+  await open.getByText(`已做 ${n - 1} 步`).waitFor();
+  await noHScroll();
+});
+await t('今天玩什麼：依時間和進度排，換時間會重排', async () => {
+  await page.goto(BASE + '/#/plan');
+  await page.getByRole('heading', { name: /今天玩什麼/ }).waitFor();
+  assert.equal(await page.locator('#planStage').inputValue(), '1', '從沒完成的階段開始');
+  await page.getByRole('button', { name: '15 分鐘' }).click();
+  await page.getByText(/照這個順序玩，大約 (\d+) 分鐘/).waitFor();
+  const few = await page.locator('.step').count();
+  await page.getByRole('button', { name: '2 小時' }).click();
+  await page.waitForFunction((k) => document.querySelectorAll('.step').length > k, few);
+  await noHScroll();
+  await shot('08b-plan');
+});
+await t('材料計算機：數量會連中間材料一起算', async () => {
+  await page.goto(BASE + '/#/calc');
+  await page.selectOption('#calcItem', 'crock_pot');
+  await page.fill('#calcQty', '2');
+  await page.getByRole('button', { name: '加入', exact: true }).click();
+  await page.locator('.mats li', { hasText: '石頭' }).first().getByText('×18').waitFor();
+  await page.getByRole('button', { name: '少一個 烹飪鍋' }).click();
+  await page.locator('.mats li', { hasText: '石頭' }).first().getByText('×9').waitFor();
+  await page.reload();
+  await page.locator('.mats li', { hasText: '石頭' }).first().getByText('×9').waitFor();
+  await noHScroll();
+  await shot('08c-calc');
+  await page.goto(BASE + '/#/route');
+});
 await t('路線上的「問 AI」會帶到問答', async () => {
   await page.getByRole('button', { name: /問 AI：烹飪鍋/ }).click();
   await page.getByRole('heading', { name: '饑荒聯機版 攻略問答' }).waitFor();
@@ -262,10 +306,19 @@ await t('登出', async () => {
   await page.getByRole('button', { name: '登出' }).click();
   await page.getByRole('heading', { name: '登入' }).waitFor();
 });
-await t('深色模式下也看得清楚（截圖）', async () => {
+await t('手機設成深色模式時，大底還是米白色，兩款遊戲風格不同', async () => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto(BASE + '/#/home');
   await page.getByText('今天卡在哪裡？').waitFor();
+  const look = () => page.evaluate(() => [getComputedStyle(document.querySelector('.app')).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue('--brand').trim(), document.documentElement.dataset.game]);
+  const dst = await look();
+  assert.equal(dst[0], 'rgb(253, 252, 248)');
+  assert.equal(dst[2], 'dst');
+  await page.locator('#gameBtn').click();
+  await page.locator('[data-game="mc"].gopt').click();
+  const mc = await look();
+  assert.equal(mc[0], dst[0]);
+  assert.notEqual(mc[1], dst[1]);
   await shot('11-dark');
   await page.emulateMedia({ colorScheme: 'light' });
 });
