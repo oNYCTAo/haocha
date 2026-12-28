@@ -21,6 +21,10 @@ const lvl = app.match(/const LEVEL_NAMES = \[([^\]]*)\]/);
 for (const m of lvl[1].matchAll(/'([^']*)'/g)) add(m[1]);
 add(bounty[1]);
 
+// 材料計算機的物品名稱和取得方法
+const recipes = await read('public/recipes.js');
+for (const m of recipes.matchAll(/\b[nh]: '((?:[^'\\]|\\.)*)'/g)) add(m[1]);
+
 // 頁面上固定的文字
 const html = await read('public/index.html');
 for (const m of html.matchAll(/data-i18n>([^<]+)</g)) add(m[1]);

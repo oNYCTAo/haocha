@@ -158,6 +158,14 @@ await t('通關進度存在帳號裡', async () => {
   assert.deepEqual(p.data.done, ['firstday']);
   assert.equal(p.data.stages.length, 9);
   assert.equal((await alice('/api/progress', { method: 'POST', body: { game: 'dst', stage: 'nope', done: true } })).status, 400);
+  const step = (n, done) => alice('/api/progress', { method: 'POST', body: { game: 'dst', stage: 'science', step: n, done } });
+  assert.equal((await step(1, true)).status, 200);
+  assert.equal((await step(99, true)).status, 400);
+  let q = (await alice('/api/progress?game=dst')).data;
+  assert.deepEqual([q.done, q.steps], [['firstday'], ['science#1']], '步驟不會被當成完成的階段');
+  await alice('/api/progress', { method: 'POST', body: { game: 'dst', stage: 'science', done: false } });
+  q = (await alice('/api/progress?game=dst')).data;
+  assert.deepEqual([q.done, q.steps], [['firstday'], []], '取消階段會清掉步驟，不影響別的階段');
 });
 
 console.log('論壇');

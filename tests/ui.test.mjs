@@ -166,6 +166,50 @@ await t('通關路線：打勾後進度條增加，重新整理還在', async ()
   await page.getByText('1 / 9').waitFor();
   await shot('08-route');
 });
+await t('路線的詳細步驟：打勾會存起來，全部打勾就算完成', async () => {
+  const open = page.locator('.detail[open]');
+  assert.equal(await open.count(), 1, '只展開還沒做的下一階段');
+  const boxes = open.locator('.step input');
+  const n = await boxes.count();
+  assert.ok(n >= 5);
+  await boxes.nth(0).check();
+  await open.getByText('已做 1 步').waitFor();
+  await page.reload();
+  await page.locator('.detail[open]').getByText('已做 1 步').waitFor();
+  for (let i = 1; i < n; i++) { await boxes.nth(i).check(); await open.getByText(`已做 ${i + 1} 步`).waitFor(); }
+  await page.getByText('2 / 9').waitFor();
+  assert.match(await open.locator('.srcline a').first().getAttribute('href'), /^https:\/\/dontstarve\.wiki\.gg\//);
+  await boxes.nth(0).uncheck();
+  await page.getByText('1 / 9').waitFor();
+  await open.getByText(`已做 ${n - 1} 步`).waitFor();
+  await noHScroll();
+});
+await t('今天玩什麼：依時間和進度排，換時間會重排', async () => {
+  await page.goto(BASE + '/#/plan');
+  await page.getByRole('heading', { name: /今天玩什麼/ }).waitFor();
+  assert.equal(await page.locator('#planStage').inputValue(), '1', '從沒完成的階段開始');
+  await page.getByRole('button', { name: '15 分鐘' }).click();
+  await page.getByText(/照這個順序玩，大約 (\d+) 分鐘/).waitFor();
+  const few = await page.locator('.step').count();
+  await page.getByRole('button', { name: '2 小時' }).click();
+  await page.waitForFunction((k) => document.querySelectorAll('.step').length > k, few);
+  await noHScroll();
+  await shot('08b-plan');
+});
+await t('材料計算機：數量會連中間材料一起算', async () => {
+  await page.goto(BASE + '/#/calc');
+  await page.selectOption('#calcItem', 'crock_pot');
+  await page.fill('#calcQty', '2');
+  await page.getByRole('button', { name: '加入', exact: true }).click();
+  await page.locator('.mats li', { hasText: '石頭' }).first().getByText('×18').waitFor();
+  await page.getByRole('button', { name: '少一個 烹飪鍋' }).click();
+  await page.locator('.mats li', { hasText: '石頭' }).first().getByText('×9').waitFor();
+  await page.reload();
+  await page.locator('.mats li', { hasText: '石頭' }).first().getByText('×9').waitFor();
+  await noHScroll();
+  await shot('08c-calc');
+  await page.goto(BASE + '/#/route');
+});
 await t('路線上的「問 AI」會帶到問答', async () => {
   await page.getByRole('button', { name: /問 AI：烹飪鍋/ }).click();
   await page.getByRole('heading', { name: '饑荒聯機版 攻略問答' }).waitFor();
@@ -255,19 +299,68 @@ await t('發文可以附截圖', async () => {
   await page.locator('.attach img').waitFor();
   await page.getByRole('button', { name: '發表' }).click();
   await page.locator('.postimg img').waitFor();
-  assert.ok(await page.locator('.postimg img').evaluate((img) => img.complete && img.naturalWidth > 0), '圖片有顯示出來');
+  const loaded = await page.locator('.postimg img').evaluate((img) => img.complete ? img.naturalWidth > 0
+    : new Promise((ok) => { img.onload = () => ok(true); img.onerror = () => ok(false); }));
+  assert.ok(loaded, '圖片有顯示出來');
 });
+for (const [name, size] of [['手機', { width: 390, height: 780 }], ['電腦', { width: 1280, height: 800 }]]) {
+  await t(`問答的輸入框固定在底下，對話變長也不會移動（${name}）`, async () => {
+    await page.setViewportSize(size);
+    await page.goto(BASE + '/#/ask');
+    await page.locator('#askQ').waitFor();
+    const top = () => page.locator('.composer').evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const before = await top();
+    assert.ok(before > size.height * 0.7, `輸入框在底下（${before}）`);
+    // 塞很多對話進去，再捲到最上面和最下面
+    await page.evaluate(() => { const m = document.querySelector('#msgs'); for (let i = 0; i < 40; i++) { const d = document.createElement('div'); d.className = 'bot'; d.textContent = '測試 ' + i; m.append(d); } m.scrollTop = 0; });
+    assert.equal(await top(), before);
+    await page.evaluate(() => { const m = document.querySelector('#msgs'); m.scrollTop = m.scrollHeight; });
+    assert.equal(await top(), before);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), '整頁不會捲動');
+    const [composer, tabs] = await page.evaluate(() => ['.composer', '.tabs'].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
+    if (name === '手機') assert.ok(composer.bottom <= tabs.top + 1, '輸入框沒有被下方選單蓋住');
+  });
+}
+await page.setViewportSize({ width: 390, height: 844 });
 await t('登出', async () => {
   await page.goto(BASE + '/#/me');
   await page.getByRole('button', { name: '登出' }).click();
   await page.getByRole('heading', { name: '登入' }).waitFor();
 });
-await t('深色模式下也看得清楚（截圖）', async () => {
+await t('手機設成深色模式時，大底還是米白色，兩款遊戲風格不同', async () => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto(BASE + '/#/home');
   await page.getByText('今天卡在哪裡？').waitFor();
+  const look = () => page.evaluate(() => [getComputedStyle(document.querySelector('.app')).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue('--brand').trim(), document.documentElement.dataset.game]);
+  const dst = await look();
+  assert.equal(dst[0], 'rgb(253, 252, 248)');
+  assert.equal(dst[2], 'dst');
+  await page.locator('#gameBtn').click();
+  await page.locator('[data-game="mc"].gopt').click();
+  const mc = await look();
+  assert.equal(mc[0], dst[0]);
+  assert.notEqual(mc[1], dst[1]);
   await shot('11-dark');
   await page.emulateMedia({ colorScheme: 'light' });
+});
+await t('四款遊戲各有自己的風格、路線和配方，大底都是米白色', async () => {
+  const seen = new Set();
+  for (const [g, stage, item] of [['ter', '血肉牆', '熔爐'], ['sdv', '社區中心', '灑水器'], ['dst', '出生第一天', '營火'], ['mc', '出生第一天', '熔爐']]) {
+    await page.goto(BASE + '/#/home');
+    await page.locator('#gameBtn').click();
+    await page.locator(`.gopt[data-game="${g}"]`).click();
+    await page.locator('.hero').waitFor();
+    const [bg, brand] = await page.evaluate(() => [getComputedStyle(document.querySelector('.app')).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()]);
+    assert.equal(bg, 'rgb(253, 252, 248)');
+    seen.add(brand);
+    await noHScroll();
+    await page.goto(BASE + '/#/route');
+    await page.locator('.sbody .t', { hasText: stage }).first().waitFor();
+    assert.equal(await page.locator('.stage').count(), 9);
+    await page.goto(BASE + '/#/calc');
+    await page.locator('#calcItem option', { hasText: item }).first().waitFor({ state: 'attached' });
+  }
+  assert.equal(seen.size, 4, '四種主色都不同');
 });
 await t('電腦寬度也正常', async () => {
   await page.setViewportSize({ width: 1280, height: 800 });

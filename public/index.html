@@ -2,16 +2,17 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#15803D" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F1913" media="(prefers-color-scheme: dark)">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#FDFCF8">
 <title>好查攻略</title>
-<meta name="description" content="問一句，AI 幫你從 wiki 找好遊戲攻略。收錄 Minecraft 與饑荒聯機版。">
+<meta name="description" content="問一句，AI 幫你從 wiki 找好遊戲攻略。收錄 Minecraft、饑荒聯機版、泰拉瑞亞和星露谷物語。">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&display=swap">
 <link rel="stylesheet" href="/style.css">
+<script>try { document.documentElement.dataset.game = ['dst', 'ter', 'sdv'].includes(localStorage.getItem('hc-game')) ? localStorage.getItem('hc-game') : 'mc'; } catch { /* 無痕模式 */ }</script>
 </head>
 <body>
 <div class="app" id="app">
@@ -44,6 +45,8 @@
       <p class="label" data-i18n>選擇遊戲</p>
       <button class="gopt" type="button" data-game="mc"><span class="gico mc" aria-hidden="true"></span><span><b>Minecraft</b><small data-i18n>Minecraft Wiki 收錄的攻略</small></span></button>
       <button class="gopt" type="button" data-game="dst"><span class="gico dst" aria-hidden="true"></span><span><b data-i18n>饑荒聯機版</b><small data-i18n>Don't Starve Wiki 收錄的攻略</small></span></button>
+      <button class="gopt" type="button" data-game="ter"><span class="gico ter" aria-hidden="true"></span><span><b data-i18n>泰拉瑞亞</b><small data-i18n>Terraria Wiki 收錄的攻略</small></span></button>
+      <button class="gopt" type="button" data-game="sdv"><span class="gico sdv" aria-hidden="true"></span><span><b data-i18n>星露谷物語</b><small data-i18n>Stardew Valley Wiki 收錄的攻略</small></span></button>
     </div>
   </div>
   <div class="sheet-bg" id="langSheet" hidden>

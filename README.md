@@ -1,6 +1,6 @@
 # 好查攻略
 
-問一句，AI 從好查攻略的資料庫找答案給你。目前收錄 **Minecraft** 和 **饑荒聯機版**。
+問一句，AI 從好查攻略的資料庫找答案給你。目前收錄 **Minecraft**、**饑荒聯機版**、**泰拉瑞亞**和**星露谷物語**。
 
 線上試用：https://haocha.strategyguide.workers.dev
 
@@ -16,7 +16,11 @@
 - **玩家論壇**：分成攻略分享、求助、心得閒聊、Bug 回報四類，可以回覆、按讚、選最佳解答和檢舉。
 - **通知**：有人回覆你、你的回答被選為最佳解答、Bug 狀態更新時，右上角的鈴鐺會提醒你。
 - **Bug 回報**：在 AI 回答下按「回報錯誤」，會自動附上原本的問題和回答。管理員可以更新處理狀態。
-- **收藏、通關路線**：收藏好用的回答，記錄自己的通關進度。
+- **收藏**：收藏好用的回答。
+- **通關路線**：兩款遊戲各 9 個階段，每階段有詳細步驟、注意事項、要做的東西和 wiki 出處，可以一步一步打勾。
+- **今天玩什麼**：選有多少時間，App 依照通關進度排出接下來要做的事。
+- **材料計算機**：選要做的東西和數量，算出總共要收集多少材料。
+- **四種風格**：Minecraft 是草方塊、饑荒聯機版是手繪營火、泰拉瑞亞和星露谷物語是像素風（插圖都是自己畫的，沒有使用遊戲素材）。
 - **管理後台**：看會員數、待處理 Bug、檢舉、待收進 AI 的玩家答案、每天的 AI 使用量，也可以手動匯入 wiki 資料。
 
 ## 架構
@@ -39,7 +43,9 @@ AI 回答分三步：
 
 - [Minecraft Wiki](https://minecraft.wiki/) 與 [中文 Minecraft Wiki](https://zh.minecraft.wiki/)：內容採用 CC BY-NC-SA 3.0，非商業使用、需標示出處。
 - [Don't Starve Wiki](https://dontstarve.wiki.gg/) 與 [饑荒中文 Wiki](https://dontstarve.wiki.gg/zh/)：內容採用 CC BY-SA 4.0。
-- 官方更新公告：Minecraft Java 版更新日誌（Mojang）、饑荒聯機版 Steam 更新公告（Klei）。只讓 AI 摘錄重點並附原文連結，不顯示原文。
+- [Terraria Wiki](https://terraria.wiki.gg/) 與 [泰拉瑞亞中文 Wiki](https://terraria.wiki.gg/zh/)：內容採用 CC BY-NC-SA 4.0，非商業使用、需標示出處。
+- [Stardew Valley Wiki](https://stardewvalleywiki.com/) 與 [星露谷物語中文 Wiki](https://zh.stardewvalleywiki.com/)：內容採用 CC BY-NC-SA 3.0，非商業使用、需標示出處。
+- 官方更新公告：Minecraft Java 版更新日誌（Mojang），以及饑荒聯機版、泰拉瑞亞、星露谷物語的 Steam 更新公告。只讓 AI 摘錄重點並附原文連結，不顯示原文。
 
 App 裡的每個回答都會標出來源頁面。本專題為非商業的學生作品，與 Mojang、Klei 等遊戲公司無關。
 
@@ -49,6 +55,7 @@ App 裡的每個回答都會標出來源頁面。本專題為非商業的學生�
 - `public/`：App 畫面
 - `public/data/kb/`：wiki 資料（每天自動更新）
 - `scripts/`：抓 wiki 的程式和頁面清單（`pages.json`）
+- `src/routes.js`：通關路線的內容；`public/recipes.js`：材料計算機的配方
 - `public/i18n/`：英文翻譯（`en.js`）和自動產生的簡體對照表（`zh-Hans.js`）
 - `tests/`：自動測試
 

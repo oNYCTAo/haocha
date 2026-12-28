@@ -109,6 +109,11 @@ await t('通關路線的階段依語言翻譯', async () => {
   assert.equal(en.data.stages[0].need[1], 'Crafting Table');
   const hans = await a('/api/progress?game=dst', { lang: 'zh-Hans' });
   assert.equal(hans.data.stages[2].need[1], '烹饪锅');
+  for (const game of ['mc', 'dst']) {
+    const d = (await a(`/api/progress?game=${game}`, { lang: 'en' })).data;
+    assert.doesNotMatch(JSON.stringify(d.stages), /[\u4e00-\u9fff]/, '英文路線裡沒有中文');
+    assert.ok(d.stages.every((s) => s.steps.length >= 5 && s.tips.length >= 2 && s.src.every((x) => /^https:/.test(x.url))));
+  }
 });
 await t('通知依讀的人選的語言顯示', async () => {
   const p = await a('/api/posts', { method: 'POST', body: { game: 'mc', category: 'chat', title: '語言測試文章', body: '內容內容' } });
