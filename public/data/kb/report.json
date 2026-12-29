@@ -1,11 +1,11 @@
 {
- "started": "2026-12-28T19:39:17.789Z",
+ "started": "2026-12-29T19:41:01.102Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 1,
-    "kept": 239,
+    "fetched": 24,
+    "kept": 216,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -28,8 +28,8 @@
    },
    "zh": {
     "pages": 240,
-    "fetched": 1,
-    "kept": 239,
+    "fetched": 8,
+    "kept": 232,
     "failed": [],
     "license": "CC BY-NC-SA 3.0"
    }
@@ -83,8 +83,8 @@
   "ter": {
    "en": {
     "pages": 239,
-    "fetched": 1,
-    "kept": 238,
+    "fetched": 13,
+    "kept": 226,
     "missing": [
      "Guide:Bosses",
      "Guide:Hardmode",
@@ -148,6 +148,6 @@
    }
   }
  },
- "finished": "2026-12-28T19:40:26.216Z",
- "version": "ef965460f7b9"
+ "finished": "2026-12-29T19:42:40.032Z",
+ "version": "e10f6d80f6fb"
 }
