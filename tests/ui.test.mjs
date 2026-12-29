@@ -155,7 +155,7 @@ await t('切換到饑荒聯機版', async () => {
   await page.locator('#gameBtn').click();
   await page.getByRole('button', { name: /饑荒聯機版/ }).click();
   await page.locator('#gameName', { hasText: '饑荒聯機版' }).waitFor();
-  await page.getByRole('heading', { name: '饑荒聯機版 論壇' }).waitFor();
+  await page.getByRole('heading', { name: '饑荒聯機版論壇' }).waitFor();
 });
 await t('通關路線：打勾後進度條增加，重新整理還在', async () => {
   await page.goto(BASE + '/#/route');
@@ -212,7 +212,7 @@ await t('材料計算機：數量會連中間材料一起算', async () => {
 });
 await t('路線上的「問 AI」會帶到問答', async () => {
   await page.getByRole('button', { name: /問 AI：烹飪鍋/ }).click();
-  await page.getByRole('heading', { name: '饑荒聯機版 攻略問答' }).waitFor();
+  await page.getByRole('heading', { name: '饑荒聯機版攻略問答' }).waitFor();
   await page.locator('.me', { hasText: '烹飪鍋怎麼做？' }).waitFor();
   await page.waitForFunction(() => document.querySelectorAll('.bot .sum').length >= 1, null, { timeout: 15000 });
 });

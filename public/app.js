@@ -50,6 +50,8 @@ const DICT = { en: EN, 'zh-Hans': HANS };
 function t(key, params) {
   const d = DICT[lang];
   let s = (d && d[key]) || key;
+  // 中文句子裡的遊戲名稱：英文名前後留空格，中文名前後不留
+  if (params && params.game && lang !== 'en') s = s.replace(/([\u4e00-\u9fff]?) ?\{game\} ?([\u4e00-\u9fff]?)/, (m, a, b) => (/^[\x20-\x7e]+$/.test(params.game) ? `${a}${a && ' '}{game}${b && ' '}${b}` : `${a}{game}${b}`));
   if (params) s = s.replace(/\{(\w+)\}/g, (m, k) => (params[k] != null ? String(params[k]) : m));
   return s;
 }
