@@ -21,7 +21,6 @@
   --bar-end: #E58A2B; --glow: rgba(60, 30, 15, .7);
   --shadow: 0 1px 2px rgba(36, 28, 23, .06), 0 8px 20px -14px rgba(36, 28, 23, .35);
   --hero: linear-gradient(160deg, #3A2C24 0%, #2A1F1A 55%, #1B1411 100%);
-  --hand: var(--font);
   --sketch: 14px 22px 12px 20px / 20px 12px 22px 14px;
 }
 /* 泰拉瑞亞：同樣的米白大底，換成天空藍和像素方框 */
@@ -73,7 +72,7 @@ a { color: var(--leaf-ink); }
 /* 下方選單（手機） */
 .tabs { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; z-index: 6; display: flex;
   background: var(--card); border-top: 1px solid var(--line); padding: 6px 6px calc(8px + env(safe-area-inset-bottom, 0px)); }
-.tab { flex: 1; text-decoration: none; font-size: 11px; font-weight: 700; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 12px; }
+.tab { flex: 1; text-decoration: none; font-size: 12px; font-weight: 700; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 12px; }
 .tab svg { width: 22px; height: 22px; }
 .tab[aria-current="page"] { color: var(--brand); }
 
@@ -193,10 +192,10 @@ h3 { font-size: 15px; font-weight: 900; }
 .post .t { font-weight: 700; font-size: 15.5px; word-break: break-word; }
 .post .p { font-size: 13px; color: var(--soft); margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 .meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
-.tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 7px; background: var(--leaf-wash); color: var(--leaf-ink); }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 7px; background: var(--leaf-wash); color: var(--leaf-ink); }
 .tag.bug { background: var(--bad-wash); color: var(--bad); }
 .tag.bounty { background: var(--accent-wash); color: var(--accent-ink); }
-.status { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 7px; border: 1px solid var(--line); }
+.status { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 7px; border: 1px solid var(--line); }
 .status.open { color: var(--bad); } .status.doing { color: var(--accent-ink); } .status.fixed { color: var(--ok); background: var(--ok-wash); border-color: transparent; } .status.rejected { color: var(--muted); }
 .body { white-space: pre-wrap; word-break: break-word; }
 .postimg { display: block; margin-top: 10px; }
@@ -212,7 +211,7 @@ h3 { font-size: 15px; font-weight: 900; }
 .mini-select { border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 4px 6px; font-size: 12px; }
 
 /* 等級、排行榜 */
-.lv { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 900; padding: 1px 6px; border-radius: 6px; background: var(--accent-wash); color: var(--accent-ink); letter-spacing: .02em; }
+.lv { display: inline-flex; align-items: center; font-size: 12px; font-weight: 900; padding: 1px 6px; border-radius: 6px; background: var(--accent-wash); color: var(--accent-ink); letter-spacing: .02em; }
 .lv.l1 { background: var(--line); color: var(--soft); }
 .lv.l5, .lv.l6 { background: linear-gradient(135deg, #F7D774, #D4A017); color: #3D2B00; }
 .rank { display: flex; flex-direction: column; gap: 2px; }
@@ -245,7 +244,7 @@ h3 { font-size: 15px; font-weight: 900; }
 .sbody .t { font-weight: 900; font-size: 15px; line-height: 30px; }
 .stage.done .sbody .t { color: var(--muted); text-decoration: line-through; }
 .need { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.need span { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: var(--app); border: 1px solid var(--line); color: var(--soft); }
+.need span { font-size: 12px; padding: 3px 8px; border-radius: 6px; background: var(--app); border: 1px solid var(--line); color: var(--soft); }
 
 /* 其他 */
 .stat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -367,7 +366,6 @@ h3 { font-size: 15px; font-weight: 900; }
 }
 
 /* ---------- 饑荒聯機版：手繪墨線（插圖都是自己畫的 SVG，沒有用遊戲素材） ---------- */
-[data-game="dst"] :is(h1, h2, h3, .brand, .tool b, .sbody .t) { font-family: var(--hand); font-weight: 700; letter-spacing: .02em; -webkit-text-stroke: .5px currentColor; }
 [data-game="dst"] :is(.card, .post, .tool, .detail, .bot, .stat div, .notice-item, .gopt) { border: 1.6px solid #4A3B31; border-radius: var(--sketch); }
 [data-game="dst"] :is(.post, .tool):nth-child(even), [data-game="dst"] .aside .card:nth-child(even) { border-radius: 22px 13px 20px 12px / 13px 21px 12px 22px; }
 [data-game="dst"] :is(.post, .tool, .notice-item.unread):hover, [data-game="dst"] .gopt[aria-pressed="true"] { border-color: var(--brand); }
@@ -375,7 +373,7 @@ h3 { font-size: 15px; font-weight: 900; }
 [data-game="dst"] :is(.btn.secondary, .chip, .askbox, .searchbar, .lang-btn, .qty button) { border-color: #A89482; }
 [data-game="dst"] .chip[aria-pressed="true"] { border-color: var(--brand); }
 [data-game="dst"] .topbar { border-bottom: 1.6px solid #4A3B31; }
-[data-game="dst"] .num { border: 2px solid #4A3B31; border-radius: 48% 52% 55% 45% / 55% 46% 54% 45%; font-family: var(--hand); }
+[data-game="dst"] .num { border: 2px solid #4A3B31; border-radius: 48% 52% 55% 45% / 55% 46% 54% 45%; }
 [data-game="dst"] .rail .ln { width: 0; background: none; border-left: 2px dashed #A89482; }
 [data-game="dst"] .stage.done .rail .ln { border-color: var(--brand); background: none; }
 [data-game="dst"] .bar { height: 11px; border: 1.6px solid #4A3B31; background: var(--card); }
