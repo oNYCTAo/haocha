@@ -9,7 +9,8 @@
   --shadow: 0 1px 2px rgba(28, 43, 33, .05), 0 8px 24px -12px rgba(28, 43, 33, .22);
   --bar-end: #4ADE80; --glow: rgba(15, 92, 44, .7);
   --hero: linear-gradient(135deg, #1A8A45 0%, #15803D 45%, #0F5C2C 100%);
-  --font: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+  /* 全站英文和數字用 Times New Roman；它沒有中文字，中文用裝置內建的字體 */
+  --font: 'Times New Roman', Times, 'Liberation Serif', 'Noto Serif', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', 'Noto Sans CJK TC', serif;
 }
 /* 饑荒聯機版：同樣的米白大底，換成墨黑、火光橘紅和手繪線條 */
 :root[data-game="dst"] {
@@ -20,7 +21,7 @@
   --bar-end: #E58A2B; --glow: rgba(60, 30, 15, .7);
   --shadow: 0 1px 2px rgba(36, 28, 23, .06), 0 8px 20px -14px rgba(36, 28, 23, .35);
   --hero: linear-gradient(160deg, #3A2C24 0%, #2A1F1A 55%, #1B1411 100%);
-  --hand: 'LXGW WenKai TC', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+  --hand: var(--font);
   --sketch: 14px 22px 12px 20px / 20px 12px 22px 14px;
 }
 /* 泰拉瑞亞：同樣的米白大底，換成天空藍和像素方框 */
