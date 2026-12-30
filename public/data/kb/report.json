@@ -1,11 +1,11 @@
 {
- "started": "2026-12-29T19:41:01.102Z",
+ "started": "2026-12-30T19:41:39.168Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 24,
-    "kept": 216,
+    "fetched": 17,
+    "kept": 223,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -28,8 +28,8 @@
    },
    "zh": {
     "pages": 240,
-    "fetched": 8,
-    "kept": 232,
+    "fetched": 7,
+    "kept": 233,
     "failed": [],
     "license": "CC BY-NC-SA 3.0"
    }
@@ -37,8 +37,8 @@
   "dst": {
    "en": {
     "pages": 238,
-    "fetched": 0,
-    "kept": 238,
+    "fetched": 1,
+    "kept": 237,
     "missing": [
      "Bee Keeper Hat",
      "Tomaroot"
@@ -48,6 +48,7 @@
    "official": {
     "pages": 10,
     "titles": [
+     "[Hotfix] - 770015",
      "Hotfix 768999",
      "Hotfix 768736",
      "[Game Hotfix] - 763928",
@@ -56,8 +57,7 @@
      "Hotfix 761239",
      "Hotfix 760178",
      "Hotfix 740477",
-     "Hotfix 740256",
-     "Hotfix 739495"
+     "Hotfix 740256"
     ]
    },
    "zh": {
@@ -83,8 +83,8 @@
   "ter": {
    "en": {
     "pages": 239,
-    "fetched": 13,
-    "kept": 226,
+    "fetched": 6,
+    "kept": 233,
     "missing": [
      "Guide:Bosses",
      "Guide:Hardmode",
@@ -112,8 +112,8 @@
   "sdv": {
    "en": {
     "pages": 269,
-    "fetched": 0,
-    "kept": 269,
+    "fetched": 1,
+    "kept": 268,
     "missing": [
      "Farm Buildings",
      "Mining Strategy",
@@ -148,6 +148,6 @@
    }
   }
  },
- "finished": "2026-12-29T19:42:40.032Z",
- "version": "e10f6d80f6fb"
+ "finished": "2026-12-30T19:43:11.455Z",
+ "version": "663d055c1060"
 }
