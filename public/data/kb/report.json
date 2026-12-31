@@ -1,11 +1,11 @@
 {
- "started": "2026-12-30T19:41:39.168Z",
+ "started": "2026-12-31T19:34:50.132Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 17,
-    "kept": 223,
+    "fetched": 13,
+    "kept": 227,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -37,8 +37,8 @@
   "dst": {
    "en": {
     "pages": 238,
-    "fetched": 1,
-    "kept": 237,
+    "fetched": 2,
+    "kept": 236,
     "missing": [
      "Bee Keeper Hat",
      "Tomaroot"
@@ -83,8 +83,8 @@
   "ter": {
    "en": {
     "pages": 239,
-    "fetched": 6,
-    "kept": 233,
+    "fetched": 4,
+    "kept": 235,
     "missing": [
      "Guide:Bosses",
      "Guide:Hardmode",
@@ -112,8 +112,8 @@
   "sdv": {
    "en": {
     "pages": 269,
-    "fetched": 1,
-    "kept": 268,
+    "fetched": 2,
+    "kept": 267,
     "missing": [
      "Farm Buildings",
      "Mining Strategy",
@@ -148,6 +148,6 @@
    }
   }
  },
- "finished": "2026-12-30T19:43:11.455Z",
- "version": "663d055c1060"
+ "finished": "2026-12-31T19:36:07.415Z",
+ "version": "6a5d35455645"
 }
