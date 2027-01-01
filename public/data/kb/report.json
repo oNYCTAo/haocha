@@ -1,11 +1,11 @@
 {
- "started": "2026-12-31T19:34:50.132Z",
+ "started": "2027-01-01T19:35:23.768Z",
  "games": {
   "mc": {
    "en": {
     "pages": 240,
-    "fetched": 13,
-    "kept": 227,
+    "fetched": 19,
+    "kept": 221,
     "missing": [
      "Tutorial:The first day/Survival guide",
      "Tutorial:Navigating the Nether",
@@ -28,8 +28,8 @@
    },
    "zh": {
     "pages": 240,
-    "fetched": 7,
-    "kept": 233,
+    "fetched": 22,
+    "kept": 218,
     "failed": [],
     "license": "CC BY-NC-SA 3.0"
    }
@@ -37,8 +37,8 @@
   "dst": {
    "en": {
     "pages": 238,
-    "fetched": 2,
-    "kept": 236,
+    "fetched": 1,
+    "kept": 237,
     "missing": [
      "Bee Keeper Hat",
      "Tomaroot"
@@ -83,8 +83,8 @@
   "ter": {
    "en": {
     "pages": 239,
-    "fetched": 4,
-    "kept": 235,
+    "fetched": 8,
+    "kept": 231,
     "missing": [
      "Guide:Bosses",
      "Guide:Hardmode",
@@ -112,8 +112,8 @@
   "sdv": {
    "en": {
     "pages": 269,
-    "fetched": 2,
-    "kept": 267,
+    "fetched": 1,
+    "kept": 268,
     "missing": [
      "Farm Buildings",
      "Mining Strategy",
@@ -141,13 +141,13 @@
    },
    "zh": {
     "pages": 269,
-    "fetched": 0,
-    "kept": 269,
+    "fetched": 60,
+    "kept": 209,
     "failed": [],
     "license": "知识共享署名-非商业性使用-相同方式共享"
    }
   }
  },
- "finished": "2026-12-31T19:36:07.415Z",
- "version": "6a5d35455645"
+ "finished": "2027-01-01T19:37:24.650Z",
+ "version": "a30c9eff714d"
 }
